@@ -18,6 +18,8 @@ For each disputed question:
 1. Read the question from the page. Solve it yourself, completely, and recompute every number (the calculator's
    findings are facts).
 2. Read the student's working on the page exactly as written, digit by digit. Do not correct it in your head.
+   But an examiner may have misread one symbol (a sign, 1/7, 4/9, x/×): if the student's next line only follows
+   from the correct symbol, the student wrote it correctly; no mark comes off for it.
 3. Decide the final marks with these rules: start from full marks; −1 for each step that is really wrong or missing;
    −½ for each real notation, unit or copying slip; a wrong final answer loses all the answer marks (about 40% of the
    question), a missing unit half of them; a wrong method gets no method marks. Never take marks off for a correct

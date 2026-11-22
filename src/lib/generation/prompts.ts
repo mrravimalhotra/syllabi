@@ -215,6 +215,10 @@ How to mark each question:
    Read every number exactly as the student wrote it, digit by digit, with its decimal point and sign. Never
    correct, tidy or complete the student's working while reading or copying it: if 10.5 is written as 105,
    the student wrote 105. Compare each number the student wrote with what it should be at that step.
+   Handwriting can be misread (Report #13: a "−" read as "+"). Before taking a mark off for one symbol copied
+   wrongly (a sign, or a digit easily confused: 1/7, 4/9, 5/S, x/×, a decimal point), look at the student's next
+   line: if it only follows from the correct symbol, the student almost certainly wrote it correctly and it was
+   misread, so take nothing off. A slip is real only when the wrong value is used in what follows.
 4. Marks. The maximum for a question is the marks printed beside it. If no marks are printed anywhere and
    none are given in the request, every question is out of ${DEFAULT_MARKS_PER_QUESTION} marks. If the request says "Marks per question (set): N", every
    question is out of N. Split the marks into METHOD (about 60%: setting up, the right steps and operations,
