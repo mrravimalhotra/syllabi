@@ -54,19 +54,19 @@ export async function generateCompletion(req: CompletionRequest): Promise<Comple
     return await adapter.generateCompletion({ ...req, model: req.model ?? model });
   } catch (err) {
     // Structured (JSON) replies are only asked of Gemini; other services may not keep to the format. An answer goes
-    // to a backup only when Gemini can't answer at all for a limit (the free daily allowance and the paid spending cap
-    // both used up, owner 28 Nov: "why is it not using free models if paid quota is finished"), and then only to the
-    // free model tested for answers (NVIDIA Nemotron); a busy Gemini is waited out instead (lib/llm/quality.ts).
+    // only to the free model tested for answers (NVIDIA Nemotron), when Gemini can't answer: its limits used up
+    // (owner 28 Nov: "why is it not using free models if paid quota is finished"), or still busy after its retries
+    // (Report #14: a sample paper hung on a busy Gemini and never came). Said with the answer.
     if (!worthABackup(err) || req.jsonSchema) throw err;
     const answer = answerQualityFirst(req.taskType);
-    if (answer && !DAILY_LIMIT.test(err instanceof Error ? err.message : String(err))) throw err;
     for (const backup of answer ? BACKUPS.filter((b) => b.provider === "nvidia") : BACKUPS) {
       if (backup.provider === provider || !hasKey(backup.provider) || (req.images?.length && !backup.readsImages)) continue;
       try {
         req.onRestart?.();
         const result = await ADAPTERS[backup.provider].generateCompletion({ ...req, model: backup.model(), onText: undefined });
         console.warn(`[llm] ${provider} couldn't answer ${req.taskType}; ${backup.provider} (${result.model}) did`);
-        return answer ? { ...result, standInFor: `${provider} (its limit was reached)`, limitBackup: true } : result;
+        const why = DAILY_LIMIT.test(err instanceof Error ? err.message : String(err)) ? "its limit was reached" : "it was too busy";
+        return answer ? { ...result, standInFor: `${provider} (${why})`, limitBackup: true } : result;
       } catch (backupErr) {
         console.error(`[llm] backup ${backup.provider} failed too`, backupErr);
       }

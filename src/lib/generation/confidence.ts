@@ -98,6 +98,11 @@ interface RetrievalNote {
 
 export interface ConfidenceInput {
   text: string;
+  /**
+   * New questions made from the books (a sample paper): they are new by design, so neither the words nor each
+   * question is compared with the pages; "from your books" says whether the chapter was found (Report #14).
+   */
+  newQuestions?: boolean;
   /** The passages of the books the answer was written from. */
   context: ConfidencePassage[];
   retrieval?: RetrievalNote;
@@ -392,6 +397,9 @@ export function scoreAnswer(input: ConfidenceInput): AnswerConfidence {
   if (input.context.length === 0) {
     fromBook = 0;
     reasons.push("No matching pages were found in your books, so this answer is from outside them.");
+  } else if (input.newQuestions) {
+    fromBook = input.coverageLow ? 40 : 85;
+    reasons.push(input.coverageLow ? "Your books matched the topic only weakly, so many questions may come from outside them." : "The questions are new, made from the chapter in your books.");
   } else {
     // Too little in the answer to judge by words (a True, a one-word answer): go by how well the pages matched.
     fromBook = analysis.share ?? (input.coverageLow ? 40 : 85);
@@ -400,14 +408,14 @@ export function scoreAnswer(input: ConfidenceInput): AnswerConfidence {
 
   let correct = correctness(input, fromBook, reasons);
   // An exercise answered question by question: each question is scored on its own, and the answer's numbers are their average.
-  const scored = questionScores(input);
+  const scored = input.newQuestions ? [] : questionScores(input);
   const questions: QuestionScore[] = scored.map((q) => ({ index: q.index, label: q.label, correct: q.correct, fromBook: q.fromBook }));
   if (questions.length > 0) {
     correct = average(questions.map((q) => q.correct));
     fromBook = average(questions.map((q) => q.fromBook));
     reasons.push(`Each of the ${questions.length} questions is scored on its own (see "By question"); the two numbers are their average.`);
   }
-  const review = questions.length > 0 ? toCheck(scored, input) : reviewItems(input.text, input.context);
+  const review = input.newQuestions ? [] : questions.length > 0 ? toCheck(scored, input) : reviewItems(input.text, input.context);
   if (review.length > 0) reasons.push(`${review.length} answer${review.length === 1 ? "" : "s"} should be checked: ${review.slice(0, 5).map((r) => r.label).join(", ")}${review.length > 5 ? " and more" : ""}.`);
   if (reasons.length === 0) reasons.push("The answer follows the pages of your books, and the automatic checks found nothing wrong.");
   const details: ConfidenceDetails = {

@@ -137,7 +137,24 @@ const isCapacityProblem = (message: string) => DAILY_LIMIT.test(message) || OUT_
 
 /** The call without search. A patient call waits and retries; otherwise a busy or limited reply fails at once so the caller can switch models. */
 async function generatePlain(call: () => Promise<GenerateResult>, patient: boolean): Promise<GenerateResult> {
-  if (patient) return withNetworkRetry(call);
+  if (patient) {
+    // A silent model is not retried: four silent tries (90 s each) outlast the server's time limit and the answer never
+    // comes (Report #14); the free backup answers instead. Everything else is retried as before.
+    let silent: SilentModelError | null = null;
+    try {
+      return await withNetworkRetry(async () => {
+        try {
+          return await call();
+        } catch (err) {
+          if (!(err instanceof SilentModelError)) throw err;
+          silent = err;
+          throw new Error("the model went silent");
+        }
+      });
+    } catch (err) {
+      throw silent ?? err;
+    }
+  }
   try {
     return await call();
   } catch (err) {

@@ -826,6 +826,9 @@ check(internalEmail("guest") === "guest@guest.syllabi-study.vercel.app", "Stand-
     check(sum.every((q) => q.correct <= 75), "Per question: a wrong sum found in the whole answer still lowers every question");
     const twice = combinedConfidence([{ label: "B: pages 1 to 3", confidence: part }, { label: "B: pages 4 to 5", confidence: part }], combinedText)!;
     check(twice.reasons.filter((x) => /is scored on its own/.test(x)).length === 1, "Per question: the combined reasons say it once");
+    // Report #14: a sample paper's questions are new by design; they aren't scored one by one against the pages.
+    const paper = scoreAnswer({ ...base, text: SOIL_EXERCISE_ANSWER, newQuestions: true });
+    check(!paper.questions && !paper.review && paper.fromBook === 85 && paper.correct >= 85, `Per question: a sample paper gets one overall score, no "0% from your books" per question (${paper.correct}:${paper.fromBook})`);
     check(combinedConfidence([{ label: "a", confidence: { correct: 70, fromBook: 80, reasons: [] } }, { label: "b", confidence: { correct: 90, fromBook: 90, reasons: [] } }], "x")?.correct === 70, "Per question: older parts without question scores fall back to the least sure part");
   }
   const good = scoreAnswer({ ...base, text: SOIL_GROUNDED });

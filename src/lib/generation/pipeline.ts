@@ -132,7 +132,7 @@ const THINKING: Record<GenerationTaskType, number> = {
 const LIMIT_BACKUP_NOTE: AnswerCheck = {
   kind: "review",
   ok: false,
-  message: "Written by the free backup AI (NVIDIA) because Google's AI limit was reached for now. It scored as well as Gemini in our tests, but check it with extra care.",
+  message: "Written by the free backup AI (NVIDIA) because Google's AI couldn't answer just now (its limit reached, or too busy). It scored as well as Gemini in our tests, but check it with extra care.",
 };
 
 /** Shown when the independent examiner couldn't read the answer this time. */
@@ -284,6 +284,7 @@ export async function runGeneration({
       ? null
       : scoreAnswer({
           text: result.text,
+          newQuestions: taskType === "sample_paper",
           context: retrieval.chunks,
           retrieval: retrieval.stats,
           checks,
