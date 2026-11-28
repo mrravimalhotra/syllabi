@@ -33,6 +33,9 @@ export const BACKUPS: { provider: OpenAiCompatible; model: () => string; readsIm
   { provider: "mistral", model: () => process.env.MISTRAL_MODEL || "mistral-small-latest", readsImages: true },
 ];
 
+/** How long a backup service may take to answer, in one try. */
+const BACKUP_TIMEOUT_MS = 100_000;
+
 const CANT_ANSWER_NOW = /\b(429|500|502|503|504)\b|RESOURCE_EXHAUSTED|overloaded|UNAVAILABLE|fetch failed|ECONNRESET|ETIMEDOUT/i;
 
 function worthABackup(err: unknown): boolean {
@@ -63,7 +66,9 @@ export async function generateCompletion(req: CompletionRequest): Promise<Comple
       if (backup.provider === provider || !hasKey(backup.provider) || (req.images?.length && !backup.readsImages)) continue;
       try {
         req.onRestart?.();
-        const result = await ADAPTERS[backup.provider].generateCompletion({ ...req, model: backup.model(), onText: undefined });
+        // One try, with its own time limit: a backup that hangs (retrying quietly) used up the server's 5 minutes after
+        // a silent Gemini, and the paper check never came (Report #15).
+        const result = await ADAPTERS[backup.provider].generateCompletion({ ...req, model: backup.model(), onText: undefined, timeoutMs: BACKUP_TIMEOUT_MS });
         console.warn(`[llm] ${provider} couldn't answer ${req.taskType}; ${backup.provider} (${result.model}) did`);
         const why = DAILY_LIMIT.test(err instanceof Error ? err.message : String(err)) ? "its limit was reached" : "it was too busy";
         return answer ? { ...result, standInFor: `${provider} (${why})`, limitBackup: true } : result;
