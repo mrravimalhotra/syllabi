@@ -68,6 +68,8 @@ export interface CompletionResult {
   standInFor?: string;
   /** Answered with the free-tier key (no charge). */
   freeTier?: boolean;
+  /** An answer written by the free backup model because Gemini's limits were all used up (said with the answer). */
+  limitBackup?: boolean;
   /** True when the answer stopped at the output length limit. */
   truncated?: boolean;
 }

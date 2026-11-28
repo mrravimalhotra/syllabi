@@ -1,5 +1,5 @@
 import { googleAdapter, googleEmbedMany } from "@/lib/llm/providers/google";
-import { generateFreeFirst } from "@/lib/llm";
+import { generateCompletion, generateFreeFirst } from "@/lib/llm";
 import { verifyAnswer } from "@/lib/generation/verify";
 import { resetFreeKeyRests } from "@/lib/llm/google-keys";
 import { openAiCompatibleAdapter } from "@/lib/llm/providers/openai";
@@ -303,6 +303,22 @@ scenario = null;
   openAiReply = () => chat("busy", 503);
   const down = await verifyAnswer(job);
   check("a free checker that can't answer falls back to Gemini", down?.result.provider === "google" && requests.length === 1);
+  delete process.env.NVIDIA_API_KEY;
+  openAiReply = null;
+  scenario = null;
+}
+
+// When Google's limits are all used up, an answer is written by the free backup (NVIDIA), and says so; a busy Gemini is not handed over.
+{
+  process.env.NVIDIA_API_KEY = "test-nvidia-key";
+  openAiReply = () => new Response(JSON.stringify({ model: "nemotron", choices: [{ message: { content: "Backup answer." }, finish_reason: "stop" }] }), { status: 200, headers: { "content-type": "application/json" } });
+  const job = { taskType: "sample_paper" as const, systemInstructions: "x", prompt: "Make a paper", images: [{ data: "QUJD", mimeType: "image/jpeg" }] };
+  setScenario(() => errorReply(429, "Your project has exceeded its monthly spending cap.", "RESOURCE_EXHAUSTED"));
+  const capped = await generateCompletion(job).then((r) => r, (e: Error) => e.message);
+  check("an answer goes to the free backup when Google's spending cap is reached, and is marked as such", typeof capped !== "string" && capped.provider === "nvidia" && capped.limitBackup === true, JSON.stringify(capped).slice(0, 160));
+  setScenario(() => errorReply(503, "The model is overloaded.", "UNAVAILABLE"));
+  const busy = await generateCompletion(job).then((r) => r.provider, (e: Error) => e.message);
+  check("a merely busy Gemini doesn't hand an answer to a backup", /overloaded|503/.test(String(busy)), String(busy));
   delete process.env.NVIDIA_API_KEY;
   openAiReply = null;
   scenario = null;

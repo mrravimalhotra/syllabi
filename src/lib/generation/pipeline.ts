@@ -128,6 +128,13 @@ const THINKING: Record<GenerationTaskType, number> = {
   study_pack: 0,
 };
 
+/** Said with an answer the free backup model wrote because Google's AI limits were all used up. */
+const LIMIT_BACKUP_NOTE: AnswerCheck = {
+  kind: "review",
+  ok: false,
+  message: "Written by the free backup AI (NVIDIA) because Google's AI limit was reached for now. It scored as well as Gemini in our tests, but check it with extra care.",
+};
+
 /** Shown when the independent examiner couldn't read the answer this time. */
 const NOT_DOUBLE_CHECKED: AnswerCheck = {
   kind: "review",
@@ -387,6 +394,8 @@ export async function writeAndCheck(input: {
 
   const repairInput = { taskType, studentId: student.id, request, chunks, photos, searchQuery, prompt, timings, onStage };
   const checked = await checkAndRepair({ ...repairInput, result });
+  // Google's limits were all used up, so the free backup wrote it: said plainly with the answer.
+  if (result.limitBackup) return { result: checked.result, checks: [...checked.checks, LIMIT_BACKUP_NOTE] };
   // A free-written answer that Gemini couldn't check is not shown unchecked: Gemini writes the answer instead.
   if (writtenFree(checked.result) && checked.checks.some((c) => c === NOT_DOUBLE_CHECKED)) {
     console.warn("[free writer] the free answer couldn't be checked; Gemini writes it");
@@ -394,7 +403,8 @@ export async function writeAndCheck(input: {
     const again = await generateCompletion({ ...request, onText: onText && shown, onRestart });
     timings.model = `${again.provider} / ${again.model}`;
     await recordTokenUsage({ studentId: student.id, taskType, provider: again.provider, model: again.model, usage: again.usage });
-    return checkAndRepair({ ...repairInput, result: again });
+    const rechecked = await checkAndRepair({ ...repairInput, result: again });
+    return again.limitBackup ? { ...rechecked, checks: [...rechecked.checks, LIMIT_BACKUP_NOTE] } : rechecked;
   }
   return { result: checked.result, checks: checked.checks };
 }
