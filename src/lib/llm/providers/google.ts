@@ -70,6 +70,9 @@ type Body = ReturnType<typeof requestBody>;
 // A streamed call that goes silent (no reply and no error) would otherwise wait until the server is stopped at its
 // time limit. Long enough for the model to think first (an 8,192-token budget takes well under a minute).
 const FIRST_WORDS_TIMEOUT_MS = 90_000;
+// Marking a paper from photos thinks longest before writing (first words after 45 s on a normal day, 191 s once
+// under load): it waits longer before calling Gemini silent (owner, 28 Nov: "wait longer for paper checks").
+const PAPER_CHECK_FIRST_WORDS_TIMEOUT_MS = 150_000;
 // Once words are coming, a pause this long means the stream has stalled.
 const STALL_TIMEOUT_MS = 60_000;
 const limit = (name: string, fallback: number) => Number(process.env[name]) || fallback;
@@ -97,7 +100,7 @@ function caller(req: CompletionRequest, body: Body) {
     }
     // Silence is cut off: first while waiting for the reply, then between pieces.
     const controller = new AbortController();
-    let silentFor = limit("GEMINI_FIRST_WORDS_TIMEOUT_MS", FIRST_WORDS_TIMEOUT_MS);
+    let silentFor = limit("GEMINI_FIRST_WORDS_TIMEOUT_MS", req.taskType === "paper_check" ? PAPER_CHECK_FIRST_WORDS_TIMEOUT_MS : FIRST_WORDS_TIMEOUT_MS);
     let heard = false;
     let timer = setTimeout(() => controller.abort(), silentFor);
     let streamed: Awaited<ReturnType<GeminiModel["generateContentStream"]>> | undefined;
