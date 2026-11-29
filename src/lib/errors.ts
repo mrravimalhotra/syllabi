@@ -19,8 +19,9 @@ export class BlockedReplyError extends UserError {
  * A provider error saying a limit is used up for now: the free tier's daily allowance, or the paid project's monthly
  * spending cap. Retrying in a few seconds won't help.
  */
-export const DAILY_LIMIT = /PerDay|per day|daily limit|spending cap/i;
-const SPENDING_CAP = /spending cap/i;
+// Google words the cap two ways: "exceeded its monthly spending cap" (429) and "Spend cap breached for project" (403, 29 Nov).
+export const DAILY_LIMIT = /PerDay|per day|daily limit|spend(?:ing)? cap/i;
+const SPENDING_CAP = /spend(?:ing)? cap/i;
 
 const GENERIC = "Something went wrong. Please try again.";
 
