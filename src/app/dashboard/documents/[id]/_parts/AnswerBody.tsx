@@ -18,33 +18,33 @@ export type SavedAnswer = Answer & {
   text: string | null;
   pack: StudyPack | null;
   worked: WorkedProblem | null;
+  /** From a library shared while testing: shown and downloadable, but not deleted, followed up or edited. */
+  shared?: boolean;
 };
 
 /** The saved answer as it should be shown: a worked example, a study pack, an old PDF-only answer, or a written answer. */
 export function AnswerBody({ answer, onDelete }: { answer: SavedAnswer; onDelete: () => void }) {
+  const remove = (label: string) =>
+    answer.shared ? undefined : (
+      <button type="button" onClick={onDelete} className={button.smallDanger} aria-label={`Delete this ${label}`}>
+        <TrashIcon className="h-4 w-4" /> Delete
+      </button>
+    );
   return (
     <>
       {answer.worked && solve(answer.worked) ? (
         <WorkedExampleView
           example={solve(answer.worked)!}
           pdfUrl={answer.pdfUrl}
-          actions={
-            <button type="button" onClick={onDelete} className={button.smallDanger} aria-label="Delete this worked example">
-              <TrashIcon className="h-4 w-4" /> Delete
-            </button>
-          }
+          actions={remove("worked example")}
         />
       ) : answer.pack ? (
         <StudyPackView
           pack={answer.pack}
-          answerId={answer.id}
+          answerId={answer.shared ? null : answer.id}
           pdfUrl={answer.pdfUrl}
           meta={formatDate(answer.createdAt)}
-          actions={
-            <button type="button" onClick={onDelete} className={button.smallDanger} aria-label="Delete this study pack">
-              <TrashIcon className="h-4 w-4" /> Delete
-            </button>
-          }
+          actions={remove("study pack")}
         />
       ) : answer.text === null ? (
         <Alert tone="info">
@@ -58,13 +58,9 @@ export function AnswerBody({ answer, onDelete }: { answer: SavedAnswer; onDelete
         </Alert>
       ) : (
         <AnswerView
-          answer={{ ...answer, text: answer.text }}
+          answer={{ ...answer, text: answer.text, id: answer.shared ? null : answer.id }}
           meta={`${taskLabel(answer.taskType)} · ${formatDate(answer.createdAt)}`}
-          actions={
-            <button type="button" onClick={onDelete} className={button.smallDanger} aria-label="Delete this answer">
-              <TrashIcon className="h-4 w-4" /> Delete
-            </button>
-          }
+          actions={remove("answer")}
         />
       )}
     </>

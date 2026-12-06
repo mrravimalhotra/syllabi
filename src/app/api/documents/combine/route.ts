@@ -6,6 +6,7 @@ import { isNoQuestions } from "@/lib/generation/solve-parts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanText, isUuid } from "@/lib/validate";
 import type { GeneratedDocumentRow } from "@/types/database";
+import { libraryOwners } from "@/lib/library-owners";
 
 const MAX_PARTS = 60;
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   if (asked.length === 0) return apiError(400, "There is nothing to put together yet.");
   try {
     const admin = createAdminClient();
-    const { data, error } = await admin.from("generated_documents").select("*").eq("student_id", auth.account.id).in("id", asked.map((p) => p.id));
+    const { data, error } = await admin.from("generated_documents").select("*").in("student_id", await libraryOwners(auth.account.id)).in("id", asked.map((p) => p.id));
     if (error) throw error;
     const rows = new Map(((data ?? []) as GeneratedDocumentRow[]).map((r) => [r.id, r]));
     const parts = asked.flatMap((p) => (rows.has(p.id) ? [{ label: p.label, row: rows.get(p.id)! }] : []));

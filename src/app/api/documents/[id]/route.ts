@@ -17,12 +17,14 @@ export async function GET(_request: Request, { params }: Params) {
   if ("response" in auth) return auth.response;
   const user = auth.account;
 
-  const answer = await findAnswer((await params).id, user);
+  const answer = await findAnswer((await params).id, user, { read: true });
   if (!answer) return apiError(404, GONE);
 
   return NextResponse.json({
     answer: {
       id: answer.id,
+      // From a shared library: it can be read but not renamed, deleted or followed up.
+      shared: answer.student_id !== user.id,
       title: answer.title,
       taskType: answer.task_type,
       createdAt: answer.created_at,

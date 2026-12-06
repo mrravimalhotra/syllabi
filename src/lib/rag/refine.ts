@@ -1,3 +1,4 @@
+import { libraryOwners } from "@/lib/library-owners";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { generateFreeFirst } from "@/lib/llm";
 import { recordTokenUsage } from "@/lib/llm/usage";
@@ -113,7 +114,7 @@ export async function withNeighbours(chunks: MatchedChunk[], ownerId: string): P
       const { data, error } = await createAdminClient()
         .from("chunks")
         .select("id, document_id, content, section_label, page_number, source_type, image_path, chunk_index")
-        .eq("owner_id", ownerId)
+        .in("owner_id", await libraryOwners(ownerId))
         .eq("document_id", anchor.document_id)
         .in("page_number", pages)
         .order("page_number")

@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if ("response" in auth) return auth.response;
   const user = auth.account;
 
-  const answer = await findAnswer((await params).id, user);
+  const answer = await findAnswer((await params).id, user, { read: true });
   if (!answer) return apiError(404, "That answer no longer exists. Open My Documents to find it.");
 
   if (answer.content === null) {

@@ -88,10 +88,14 @@ export default function AnswerPage() {
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 print:hidden">
             <span className="text-xs font-medium tracking-wide text-slate-400 uppercase">Name</span>
-            <EditableName value={answer.title} onSave={rename} className="min-w-0 max-w-full font-medium text-slate-800" />
+            {answer.shared ? (
+              <span className="min-w-0 max-w-full font-medium text-slate-800">{answer.title} (shared with you)</span>
+            ) : (
+              <EditableName value={answer.title} onSave={rename} className="min-w-0 max-w-full font-medium text-slate-800" />
+            )}
           </div>
           <AnswerBody answer={answer} onDelete={remove} />
-          {answer.text === null && (
+          {answer.text === null && !answer.shared && (
             <button type="button" onClick={remove} className={button.dangerGhost}>
               <TrashIcon className="h-4 w-4" /> Delete this answer
             </button>

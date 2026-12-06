@@ -1,3 +1,4 @@
+import { libraryOwners } from "@/lib/library-owners";
 import { pageNeedsPicture } from "@/lib/rag/page-pictures";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { embed, embedMany } from "@/lib/llm";
@@ -231,7 +232,8 @@ const PAGE_SIZE = 1000;
 /** Every passage of the selected books, book by book (oldest first), each in page order, with its book's title. */
 async function wholeBooks(scope: RetrievalScope): Promise<MatchedChunk[]> {
   const admin = createAdminClient();
-  let books = admin.from("documents").select("id, title").eq("owner_id", scope.ownerId).order("created_at");
+  const owners = await libraryOwners(scope.ownerId);
+  let books = admin.from("documents").select("id, title").in("owner_id", owners).order("created_at");
   if (scope.documentIds?.length) books = books.in("id", scope.documentIds);
   const { data: docs, error } = await books;
   if (error) throw new Error(`Couldn't list the books: ${error.message}`);
@@ -242,7 +244,7 @@ async function wholeBooks(scope: RetrievalScope): Promise<MatchedChunk[]> {
       const { data, error: chunkError } = await admin
         .from("chunks")
         .select("id, document_id, content, section_label, page_number, source_type, image_path")
-        .eq("owner_id", scope.ownerId)
+        .in("owner_id", owners)
         .eq("document_id", doc.id)
         .order("page_number")
         .order("chunk_index")

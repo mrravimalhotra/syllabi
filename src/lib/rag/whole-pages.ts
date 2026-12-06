@@ -1,3 +1,4 @@
+import { libraryOwners } from "@/lib/library-owners";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { MatchedChunk } from "@/types/database";
 
@@ -80,13 +81,14 @@ export async function withWholePages(chunks: MatchedChunk[], query: string, owne
   const documentId = chunks[0].document_id;
   const inBook = chunks.filter((c) => c.document_id === documentId && c.page_number !== null);
   const admin = createAdminClient();
+  const owners = await libraryOwners(ownerId);
 
   let pages = named;
   if (pages.length === 0) {
     const { data: marked, error } = await admin
       .from("chunks")
       .select("page_number")
-      .eq("owner_id", ownerId)
+      .in("owner_id", owners)
       .eq("document_id", documentId)
       .eq("source_type", "exercise")
       .limit(500);
@@ -104,7 +106,7 @@ export async function withWholePages(chunks: MatchedChunk[], query: string, owne
   const { data, error } = await admin
     .from("chunks")
     .select(COLUMNS)
-    .eq("owner_id", ownerId)
+    .in("owner_id", owners)
     .eq("document_id", documentId)
     .in("page_number", pages)
     .order("page_number")
@@ -129,7 +131,7 @@ async function lessonQuestions(documentId: string, ownerId: string, limit: numbe
   const { data, error } = await createAdminClient()
     .from("chunks")
     .select(COLUMNS)
-    .eq("owner_id", ownerId)
+    .in("owner_id", await libraryOwners(ownerId))
     .eq("document_id", documentId)
     .ilike("section_label", "[Questions%")
     .order("page_number")

@@ -6,6 +6,7 @@ import { MAX_DOWNLOAD_PAGES, arrangeBookPages } from "@/lib/pdf/book-pages";
 import { pdfDisposition } from "@/lib/pdf/disposition";
 import { downloadFile, listKeys } from "@/lib/storage";
 import { isUuid } from "@/lib/validate";
+import { libraryOwners } from "@/lib/library-owners";
 
 // Putting up to 200 saved page pictures into one PDF takes a while.
 export const maxDuration = 120;
@@ -26,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   try {
     const admin = createAdminClient();
-    const { data: book, error } = await admin.from("documents").select("id, title").eq("id", id).eq("owner_id", auth.account.id).maybeSingle();
+    const { data: book, error } = await admin.from("documents").select("id, title").eq("id", id).in("owner_id", await libraryOwners(auth.account.id)).maybeSingle();
     if (error) throw error;
     if (!book) return apiError(404, NOT_FOUND);
 

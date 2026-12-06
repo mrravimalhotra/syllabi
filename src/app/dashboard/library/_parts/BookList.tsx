@@ -6,7 +6,7 @@ import type { DocumentRowView } from "@/app/dashboard/library/_parts/upload-help
 import { EditBookDetails, type BookLabels } from "@/app/dashboard/library/_parts/EditBookDetails";
 import { EditableName } from "@/components/EditableName";
 import { BookIcon, DownloadIcon, TrashIcon } from "@/components/icons";
-import { Alert, EmptyState, Spinner, button, card, cx, link } from "@/components/ui";
+import { Alert, Badge, EmptyState, Spinner, button, card, cx, link } from "@/components/ui";
 import { sourceTypeLabel } from "@/lib/format";
 
 interface Props {
@@ -78,15 +78,10 @@ export function BookList({
                 <BookIcon className="h-5 w-5" />
               </span>
               <div className="min-w-0 flex-1 space-y-1.5">
-                <EditableName value={d.title} onSave={(title) => onRename(d.id, title)} className="text-sm font-medium text-slate-900" />
-                <p className="truncate text-xs text-slate-500">
-                  {[d.grade, d.subject, d.chapter, sourceTypeLabel(d.source_type)].filter(Boolean).join(" · ")}
-                </p>
-                <EditBookDetails id={d.id} labels={{ subject: d.subject, grade: d.grade, chapter: d.chapter ?? null }} onSave={(labels) => onSaveLabels(d.id, labels)} />
-                <StatusBadge status={d.status} unfinished={isUnfinished(d)} pages={d.pages} />
+                <BookHeading d={d} unfinished={isUnfinished(d)} onRename={onRename} onSaveLabels={onSaveLabels} />
                 <ScanQuality scan={d.scan ?? null} />
                 <ViewPagesLink doc={d} />
-                {d.status === "ready" && !d.scan && (
+                {d.status === "ready" && !d.scan && !d.shared && (
                   <button type="button" onClick={() => onCheckScan(d)} disabled={checking.includes(d.id)} className={cx(link, "text-xs")}>
                     {checking.includes(d.id) ? "Checking the scan..." : "Check scan quality"}
                   </button>
@@ -115,6 +110,7 @@ export function BookList({
               >
                 {downloading.includes(d.id) ? <Spinner className="h-4.5 w-4.5" /> : <DownloadIcon className="h-4.5 w-4.5" />}
               </button>
+              {!d.shared && (
               <button
                 onClick={() => onDelete(d)}
                 disabled={deleting.includes(d.id)}
@@ -124,10 +120,45 @@ export function BookList({
               >
                 {deleting.includes(d.id) ? <Spinner className="h-4.5 w-4.5" /> : <TrashIcon className="h-4.5 w-4.5" />}
               </button>
+              )}
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+/** A book's name, labels and status; a shared book's can't be changed, so they are shown plain. */
+function BookHeading({
+  d,
+  unfinished,
+  onRename,
+  onSaveLabels,
+}: {
+  d: DocumentRowView;
+  unfinished: boolean;
+  onRename: Props["onRename"];
+  onSaveLabels: Props["onSaveLabels"];
+}) {
+  const labels = (
+    <p className="truncate text-xs text-slate-500">{[d.grade, d.subject, d.chapter, sourceTypeLabel(d.source_type)].filter(Boolean).join(" · ")}</p>
+  );
+  if (d.shared) {
+    return (
+      <>
+        <p className="truncate text-sm font-medium text-slate-900">{d.title}</p>
+        {labels}
+        <Badge tone="brand">Shared with you: use it, but it can&apos;t be changed</Badge>
+      </>
+    );
+  }
+  return (
+    <>
+      <EditableName value={d.title} onSave={(title) => onRename(d.id, title)} className="text-sm font-medium text-slate-900" />
+      {labels}
+      <EditBookDetails id={d.id} labels={{ subject: d.subject, grade: d.grade, chapter: d.chapter ?? null }} onSave={(labels) => onSaveLabels(d.id, labels)} />
+      <StatusBadge status={d.status} unfinished={unfinished} pages={d.pages} />
+    </>
   );
 }

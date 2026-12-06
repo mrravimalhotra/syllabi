@@ -70,6 +70,8 @@ export interface DocumentRowView {
   subject: string | null;
   grade: string | null;
   chapter?: string | null;
+  /** A book from a library shared with every account while testing: it can be used and downloaded, not changed. */
+  shared?: boolean;
 }
 
 /**

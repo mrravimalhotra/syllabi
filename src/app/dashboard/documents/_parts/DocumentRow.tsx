@@ -7,7 +7,7 @@ import { button } from "@/components/ui";
 import { formatDate, taskLabel } from "@/lib/format";
 import type { GeneratedDocumentRow } from "@/types/database";
 
-export type Row = Pick<GeneratedDocumentRow, "id" | "title" | "task_type" | "created_at">;
+export type Row = Pick<GeneratedDocumentRow, "id" | "title" | "task_type" | "created_at"> & { shared?: boolean };
 
 const TASK_ICONS: Record<string, typeof ListCheckIcon> = {
   solution: ListCheckIcon,
@@ -35,6 +35,7 @@ export function DocumentRow({ doc: d, onDelete }: { doc: Row; onDelete: () => vo
         </Link>
         <p className="mt-0.5 text-xs text-slate-500">
           {taskLabel(d.task_type)} · {formatDate(d.created_at)}
+          {d.shared && " · Shared with you"}
         </p>
       </div>
       {/* Above the row-wide link, so these stay clickable. */}
@@ -42,9 +43,11 @@ export function DocumentRow({ doc: d, onDelete }: { doc: Row; onDelete: () => vo
         <PdfButton url={`/api/documents/${d.id}/pdf`} name={d.title} className={button.icon} label={`Download "${d.title}" as PDF`}>
           <DownloadIcon className="h-4.5 w-4.5" />
         </PdfButton>
-        <button type="button" onClick={onDelete} className={button.iconDanger} aria-label={`Delete "${d.title}"`} title="Delete">
-          <TrashIcon className="h-4.5 w-4.5" />
-        </button>
+        {!d.shared && (
+          <button type="button" onClick={onDelete} className={button.iconDanger} aria-label={`Delete "${d.title}"`} title="Delete">
+            <TrashIcon className="h-4.5 w-4.5" />
+          </button>
+        )}
       </div>
     </li>
   );

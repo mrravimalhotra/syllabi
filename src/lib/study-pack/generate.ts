@@ -11,6 +11,7 @@ import { autoKeyFor } from "@/lib/study-pack/auto-key";
 import { levelLine } from "@/lib/generation/level";
 import { languageLine, type AnswerLanguage } from "@/lib/generation/language";
 import { SCENE_BACKDROPS, SCENE_MOTIONS, type PackQuestion, type Scene, type StudyPack, type VocabularyItem, type WalkthroughPart } from "@/lib/study-pack/types";
+import { libraryOwners } from "@/lib/library-owners";
 
 /** How much the model may think before writing each part of a study pack. */
 const STUDY_PACK_THINKING = 2048;
@@ -31,7 +32,7 @@ export async function loadBook(documentId: string, ownerId: string): Promise<Cha
     .from("documents")
     .select("id, title, status")
     .eq("id", documentId)
-    .eq("owner_id", ownerId)
+    .in("owner_id", await libraryOwners(ownerId))
     .maybeSingle();
   if (!book) throw new UserError("That book wasn't found in My books.");
   if (book.status !== "ready") throw new UserError("That book is still being read. Try again when it shows Ready.");

@@ -3,6 +3,7 @@ import { apiError, authenticate, errorResponse } from "@/lib/api";
 import { solveParts, type PartChunk } from "@/lib/generation/solve-parts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/validate";
+import { libraryOwners } from "@/lib/library-owners";
 
 const PAGE_SIZE = 1000;
 const MAX_BOOKS = 50;
@@ -19,7 +20,8 @@ export async function POST(request: Request) {
   if (ids.length === 0) return apiError(400, "Choose at least one book first.");
   try {
     const admin = createAdminClient();
-    const { data: docs, error } = await admin.from("documents").select("id, title").eq("owner_id", auth.account.id).in("id", ids).order("created_at");
+    const owners = await libraryOwners(auth.account.id);
+    const { data: docs, error } = await admin.from("documents").select("id, title").in("owner_id", owners).in("id", ids).order("created_at");
     if (error) throw error;
     const chunks: PartChunk[] = [];
     for (const doc of (docs ?? []) as { id: string; title: string }[]) {
@@ -27,7 +29,7 @@ export async function POST(request: Request) {
         const { data, error: chunkError } = await admin
           .from("chunks")
           .select("document_id, page_number, content, source_type")
-          .eq("owner_id", auth.account.id)
+          .in("owner_id", owners)
           .eq("document_id", doc.id)
           .order("page_number")
           .order("chunk_index")

@@ -7,6 +7,7 @@ import { checkPages, isPageNumber } from "@/lib/ingestion/upload-pages";
 import { QuotaExceededError, checkQuota } from "@/lib/quota";
 import { getSignedUrl, listKeys } from "@/lib/storage";
 import { isUuid } from "@/lib/validate";
+import { libraryOwners } from "@/lib/library-owners";
 
 // The reply to an upload comes in seconds; reading queued pages carries on after it, for up to this long.
 export const maxDuration = 300;
@@ -46,7 +47,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   try {
     const admin = createAdminClient();
-    const { data: book, error } = await admin.from("documents").select("id, title").eq("id", id).eq("owner_id", user.id).maybeSingle();
+    const { data: book, error } = await admin.from("documents").select("id, title").eq("id", id).in("owner_id", await libraryOwners(user.id)).maybeSingle();
     if (error) throw error;
     if (!book) return apiError(404, NOT_FOUND);
 

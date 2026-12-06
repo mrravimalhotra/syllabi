@@ -5,13 +5,15 @@ import { bookScans, pageProgress } from "@/lib/ingestion/jobs";
 import { QuotaExceededError, checkQuota } from "@/lib/quota";
 import { SOURCE_TYPES, type SourceType } from "@/types/database";
 import { cleanText } from "@/lib/validate";
+import { libraryOwners } from "@/lib/library-owners";
 
 // Most books one account can hold: far more than a family needs, but stops a
 // loop or a mistake from filling the database with empty books.
 const MAX_BOOKS = 300;
 
 /**
- * Lists the caller's own books, with how far each has been read. The book
+ * Lists the caller's own books, with how far each has been read, then the books shared with every
+ * account while testing (marked `shared`: they can be used but not changed). The book
  * pickers don't show progress, so they ask for ?progress=0 and skip that work.
  */
 export async function GET(request: Request) {
@@ -22,11 +24,12 @@ export async function GET(request: Request) {
   const withProgress = new URL(request.url).searchParams.get("progress") !== "0";
   try {
     // The list and the reading progress are independent: ask for both at once.
+    const owners = await libraryOwners(user.id);
     const [{ data, error }, progress] = await Promise.all([
       createAdminClient()
         .from("documents")
-        .select("id, title, subject, grade, chapter, source_type, status, created_at")
-        .eq("owner_id", user.id)
+        .select("id, owner_id, title, subject, grade, chapter, source_type, status, created_at")
+        .in("owner_id", owners)
         .order("created_at", { ascending: false })
         .limit(MAX_BOOKS),
       withProgress ? pageProgress(user.id) : Promise.resolve({} as Awaited<ReturnType<typeof pageProgress>>),
@@ -40,10 +43,25 @@ export async function GET(request: Request) {
         return {};
       });
     }
-    return NextResponse.json({ documents: data.map((d) => ({ ...d, pages: progress[d.id] ?? null, scan: d.status === "ready" ? (scans[d.id] ?? null) : null })) });
+    // Own books first; a shared one is listed only once it is ready to use.
+    const own = data.filter((d) => d.owner_id === user.id);
+    const shared = data.filter((d) => d.owner_id !== user.id && d.status === "ready");
+    return NextResponse.json({
+      documents: [
+        ...own.map((d) => ({ ...withoutOwner(d), pages: progress[d.id] ?? null, scan: d.status === "ready" ? (scans[d.id] ?? null) : null })),
+        ...shared.map((d) => ({ ...withoutOwner(d), pages: null, scan: null, shared: true })),
+      ],
+    });
   } catch (err) {
     return errorResponse(err, "library GET", "Couldn't load your books. Reload the page to try again.");
   }
+}
+
+/** A book row without whose account it is (the list doesn't say whose library a shared book is from). */
+function withoutOwner<T extends { owner_id: string }>(row: T): Omit<T, "owner_id"> {
+  const copy: Partial<T> = { ...row };
+  delete copy.owner_id;
+  return copy as Omit<T, "owner_id">;
 }
 
 interface CreateBody {
