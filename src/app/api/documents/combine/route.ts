@@ -19,7 +19,7 @@ const MAX_PARTS = 60;
 export async function POST(request: Request) {
   const auth = await authenticate();
   if ("response" in auth) return auth.response;
-  const body = (await request.json().catch(() => null)) as { title?: unknown; parts?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { title?: unknown; parts?: unknown; extra?: unknown } | null;
   const asked = (Array.isArray(body?.parts) ? body.parts : [])
     .map((p) => p as { id?: unknown; label?: unknown })
     .filter((p): p is { id: string; label: unknown } => typeof p.id === "string" && isUuid(p.id))
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
         checks: answered.flatMap((p) => (p.row.checks ?? []).map((c) => (c.ok ? c : { ...c, message: `${p.label}: ${c.message}` }))),
         confidence,
         // Its books and language, for "Solve again".
-        request: solveAllRequest(parts.map((p) => p.row)),
+        request: { ...solveAllRequest(parts.map((p) => p.row)), extra: cleanText(body?.extra, 2000) ?? "" },
       })
       .select("*")
       .single();

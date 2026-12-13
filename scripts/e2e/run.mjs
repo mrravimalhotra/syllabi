@@ -2417,6 +2417,52 @@ await test("Admin rules: groups, a rule and the exact instructions are shown", a
   await page.locator("details[open] pre").first().waitFor();
 });
 
+await test("Solve again: a saved Solve all is solved afresh with the same request, and the question box keeps it", async (page, ctx) => {
+  const lib = (id, title, source_type) => ({ id, title, subject: "History", grade: "Class 7", source_type, status: "ready", created_at: now, pages: null });
+  await baseRoutes(ctx, { books: [lib("t1", "7T2 History Unit 2", "textbook"), lib("c1", "7T2 History U2 CBA", "textbook"), lib("x1", "Science", "textbook")] });
+  await ctx.route("**/api/documents/old1", (r) => json(r, { answer: { ...answer, id: "old1", taskType: "solution", createdAt: now, checks: [], pack: null, worked: null, followUps: [], again: { task: "solution", solveAll: true, documentIds: ["t1", "c1"], language: null, extra: "Solve only handwritten questions in CBA sheet." } } }));
+  await ctx.route("**/api/generate/solution/parts", (r) => json(r, { parts: [{ label: "Unit 2: pages 1 to 6", prompt: "Solve part one" }, { label: "CBA: pages 1 to 4", prompt: "Solve part two" }] }));
+  const sent = [];
+  // Each part takes a while, as real ones do.
+  await ctx.route("**/api/generate/solution", async (r) => {
+    sent.push(r.request().postDataJSON());
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    return r.fulfill(ndjson([{ type: "done", answer: { ...answer, id: `p${sent.length}`, text: "**Q1. One?**\n**Ans:** One." } }]));
+  });
+  await ctx.route("**/api/documents/combine", (r) => json(r, { ...answer, id: "new1", text: "## All\n\nDone afresh." }));
+  // As on the phone: Ask was used first, then the saved answer is opened and Solve again tapped.
+  await page.goto(`${BASE}/dashboard?tool=solution`, { waitUntil: "networkidle" });
+  await page.locator("textarea").fill("Something typed earlier");
+  await page.goto(`${BASE}/dashboard/documents/old1`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: /Solve again/ }).click();
+  const box = page.locator("textarea");
+  for (let i = 0; i < 40 && sent.length < 2; i++) await page.waitForTimeout(100);
+  const handwritten = (b) => b.prompt.endsWith("The person also asked: Solve only handwritten questions in CBA sheet.");
+  if (sent.length < 2 || !sent.every((b) => b.fresh === true && b.part === true && b.documentIds.join() === "t1,c1" && handwritten(b))) throw new Error(`Parts sent: ${JSON.stringify(sent)}.`);
+  const during = await box.inputValue();
+  if (!/^Solve every question of every exercise/.test(during) || !during.endsWith("\n\nSolve only handwritten questions in CBA sheet.")) throw new Error(`While solving, the box shows "${during.slice(0, 60)}…${during.slice(-60)}".`);
+  await page.getByText("Done afresh.").waitFor({ timeout: 15000 });
+  const after = await box.inputValue();
+  if (after !== during) throw new Error(`After solving, the box changed to "${after.slice(0, 60)}".`);
+  if (new URL(page.url()).searchParams.get("again")) throw new Error("The address still asks to solve again (a reload would ask once more).");
+  // A phone may reload the page in the background: the question, with what was added, is still there.
+  await page.reload({ waitUntil: "networkidle" });
+  const reloaded = await page.locator("textarea").inputValue();
+  if (reloaded !== during) throw new Error(`After a reload, the box shows "${reloaded.slice(-60)}".`);
+});
+
+await test("Solve again: a saved typed question is asked afresh with the same question", async (page, ctx) => {
+  await baseRoutes(ctx);
+  await ctx.route("**/api/documents/old2", (r) => json(r, { answer: { ...answer, id: "old2", pack: null, again: { task: "ad_hoc", solveAll: false, prompt: "Why do leaves change colour?", attachedText: "", documentIds: null, language: "en" } } }));
+  let sent = null;
+  await ctx.route("**/api/generate/**", (r) => ((sent = r.request().postDataJSON()), json(r, { ...answer, text: "Chlorophyll breaks down." })));
+  await page.goto(`${BASE}/dashboard?tool=ad_hoc&again=old2`, { waitUntil: "networkidle" });
+  await page.getByText("Chlorophyll breaks down.").waitFor({ timeout: 10000 });
+  if (!sent || sent.fresh !== true || sent.prompt !== "Why do leaves change colour?") throw new Error(`Sent ${JSON.stringify(sent)}.`);
+  const box = await page.locator("textarea").inputValue();
+  if (box !== "Why do leaves change colour?") throw new Error(`The box shows "${box}".`);
+});
+
 await test("Sign-up: private-testing notice", async (page) => {
   await page.goto(`${BASE}/signup?error=private`, { waitUntil: "networkidle" });
   await page.getByRole("alert").filter({ hasText: /private|testing/i }).first().waitFor();

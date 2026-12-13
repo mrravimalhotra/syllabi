@@ -14,8 +14,9 @@ import { AskComposer } from "@/app/dashboard/_ask/AskComposer";
 import { ActivityScreen } from "@/components/menu/Tiles";
 import { preloadMarkdown } from "@/components/Markdown";
 import { PageSkeleton } from "@/components/ui";
-import { isSolveAll, planCommand, type QuickCommand } from "@/app/dashboard/_ask/commands";
+import { planCommand, solveAllExtra, type QuickCommand } from "@/app/dashboard/_ask/commands";
 import { useAgain } from "@/app/dashboard/_ask/useAgain";
+import { useKeptPrompt } from "@/app/dashboard/_ask/useKeptPrompt";
 import { SolveAllCard } from "@/app/dashboard/_ask/SolveAllCard";
 import { useSolveAll } from "@/app/dashboard/_ask/useSolveAll";
 import { blockedReason, buildRequestBody, calculationAnswer, questionProblem, type Question } from "@/app/dashboard/_ask/build-request";
@@ -62,7 +63,7 @@ function AskSyllabi() {
   const [lastTool, setLastTool] = useState<GenerationTaskType | null>(tool);
   const [me, setMe] = useState<MeResponse | null>(() => peek<MeResponse>("me") ?? null);
   // A question passed in the address (Homework's "Get help") starts in the box, ready to send or change.
-  const [prompt, setPrompt] = useState(() => (params.get("q") ?? "").slice(0, 2000));
+  const [prompt, setPrompt] = useKeptPrompt(tab, params.get("q"));
   // Sample papers: total marks to aim for (Indian school papers are often 80).
   const [totalMarks, setTotalMarks] = useState("80");
   // Paper checker: marks for each question ("" = the marks on the paper, or 5).
@@ -134,11 +135,12 @@ function AskSyllabi() {
       return;
     }
     setAnswerTask(tab);
-    if (isSolveAll(tab, prompt, photos.length + docs.length)) {
+    const extra = solveAllExtra(tab, prompt, photos.length + docs.length);
+    if (extra !== null) {
       generation.clear();
       const chosen = books.books.filter((b) => books.activeIds.includes(b.id)).map((b) => b.title);
       // Books that make a single part are asked the usual way, below.
-      if (await solveAll.start(books.activeIds, language, `All exercise questions: ${chosen.join(", ")}`.slice(0, 200))) return;
+      if (await solveAll.start(books.activeIds, language, `All exercise questions: ${chosen.join(", ")}`.slice(0, 200), { extra })) return;
     }
     if (await generation.send(ROUTE_BY_TASK[tab], buildRequestBody(question), tab)) attachments.clear();
   }

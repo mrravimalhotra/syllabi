@@ -14,7 +14,7 @@ import { applySettledMarks, checkMixedNumbers, checkPaperMarks, paperConfidence,
 import { wrongAlgebraSteps } from "@/lib/checks/algebra";
 import { checkArithmetic } from "@/lib/checks/arithmetic";
 import { isNoQuestions, solveParts } from "@/lib/generation/solve-parts";
-import { isSolveAll } from "@/app/dashboard/_ask/commands";
+import { solveAllExtra, solveAllPrompt } from "@/app/dashboard/_ask/commands";
 import { namedPages } from "@/lib/rag/whole-pages";
 import { withoutRepeats } from "@/lib/homework/duplicates";
 import { ANY_BOOK, effectiveFilter, filterOptions, matchingBooks } from "@/lib/book-filter";
@@ -974,7 +974,10 @@ check(internalEmail("guest") === "guest@guest.syllabi-study.vercel.app", "Stand-
     const long = solveParts([{ id: "b", title: "Big" }], Array.from({ length: 300 }, (_, i) => page("b", i + 1, questions)));
     check(long.length <= 40 && long.every((p) => namedPages(p.prompt).length <= 12) && namedPages(long[long.length - 1].prompt).includes(300), `Solve all: a long book is done in at most 40 parts of at most 12 pages, to its last page (${long.length} parts)`);
     check(isNoQuestions("No questions on these pages.") && isNoQuestions("**No questions on this page**") && !isNoQuestions("Q1. No questions on these pages were hard."), "Solve all: a part with no questions is recognised by its reply");
-    check(isSolveAll("solution", ` ${COMMANDS.solution[0].prompt} `, 0) && !isSolveAll("solution", `${COMMANDS.solution[0].prompt} for chapter 2`, 0) && !isSolveAll("solution", COMMANDS.solution[0].prompt, 1) && !isSolveAll("notes", COMMANDS.solution[0].prompt, 0), "Solve all: only the command as it stands, with nothing attached, is done in parts");
+    check(solveAllExtra("solution", ` ${COMMANDS.solution[0].prompt} `, 0) === "" && solveAllExtra("solution", COMMANDS.solution[0].prompt, 1) === null && solveAllExtra("notes", COMMANDS.solution[0].prompt, 0) === null && solveAllExtra("solution", "Solve Q3", 0) === null, "Solve all: the command, with nothing attached, is done in parts");
+    // 13 Dec: text added after the command is kept and goes with every part (it had made one request too long to finish).
+    const added = `${COMMANDS.solution[0].prompt}\n\nSolve only handwritten questions in CBA sheet.`;
+    check(solveAllExtra("solution", added, 0) === "Solve only handwritten questions in CBA sheet." && solveAllPrompt("Solve only handwritten questions in CBA sheet.") === added, "Solve all: text added after the command is kept, and put back in the box on Solve again");
   }
   // Reports 8 and 9: a result written with its % sign is not a wrong sum; a settled mark is put in everywhere by code.
   {

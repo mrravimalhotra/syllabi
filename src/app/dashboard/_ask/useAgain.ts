@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { COMMANDS } from "@/app/dashboard/_ask/commands";
+import { solveAllExtra, solveAllPrompt } from "@/app/dashboard/_ask/commands";
 import { ROUTE_BY_TASK } from "@/app/dashboard/_ask/constants";
 import type { useAttachments } from "@/app/dashboard/_ask/useAttachments";
 import type { useBooks } from "@/app/dashboard/_ask/useBooks";
@@ -25,7 +25,10 @@ interface Screen {
 }
 
 /** Puts the saved answer's question, books and language on the screen and asks it afresh (never the saved copy). */
-async function askAgain(again: Again, s: Screen) {
+async function askAgain(saved: Again, s: Screen) {
+  // The Solve all command with something added, asked in one request: solved again in parts, with what was added.
+  const extra = saved.solveAll ? null : solveAllExtra(saved.task, saved.prompt, saved.attachedText ? 1 : 0);
+  const again: Again = extra !== null && saved.documentIds ? { task: "solution", solveAll: true, documentIds: saved.documentIds, language: saved.language, extra } : saved;
   const language = again.language ?? s.language;
   if (again.language) s.setLanguage(again.language);
   if (again.documentIds) s.books.selectOnly(again.documentIds);
@@ -34,11 +37,11 @@ async function askAgain(again: Again, s: Screen) {
   s.generation.clear();
   s.setAnswerTask(again.task);
   if (again.solveAll) {
-    const prompt = COMMANDS.solution[0].prompt;
+    const prompt = solveAllPrompt(again.extra);
     s.setPrompt(prompt);
     const chosen = s.books.allBooks.filter((b) => again.documentIds.includes(b.id)).map((b) => b.title);
     // Books that make a single part are asked in one request, below.
-    if (await s.solveAll.start(again.documentIds, language, `All exercise questions: ${chosen.join(", ")}`.slice(0, 200), true)) return;
+    if (await s.solveAll.start(again.documentIds, language, `All exercise questions: ${chosen.join(", ")}`.slice(0, 200), { fresh: true, extra: again.extra })) return;
     await s.generation.send(ROUTE_BY_TASK.solution, { prompt, documentIds: again.documentIds, language, photos: [], attachedText: "", fresh: true }, "solution");
     return;
   }

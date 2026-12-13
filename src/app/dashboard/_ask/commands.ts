@@ -36,10 +36,21 @@ export const COMMANDS: Record<GenerationTaskType, QuickCommand[]> = {
   paper_check: [],
 };
 
-/** Whether a question is the "Solve all exercise questions" command as it stands (unedited, nothing attached): it is then solved a few pages at a time. */
-export function isSolveAll(task: GenerationTaskType, prompt: string, attached: number): boolean {
-  return task === "solution" && attached === 0 && prompt.trim() === COMMANDS.solution[0].prompt;
+/**
+ * Whether a question is the "Solve all exercise questions" command (nothing attached): it is then solved a few pages
+ * at a time. Returns what the person added after the command ("Solve only the handwritten questions"), "" for the
+ * command as it stands, or null when it isn't the command. The added text goes with every part (owner, 13 Dec: it
+ * was being sent as one request too long to finish, and lost on Solve again).
+ */
+export function solveAllExtra(task: GenerationTaskType, prompt: string, attached: number): string | null {
+  const command = COMMANDS.solution[0].prompt;
+  const typed = prompt.trim();
+  if (task !== "solution" || attached > 0 || !typed.startsWith(command)) return null;
+  return typed.slice(command.length).trim();
 }
+
+/** The question box text for a Solve all with what the person added. */
+export const solveAllPrompt = (extra: string) => (extra ? `${COMMANDS.solution[0].prompt}\n\n${extra}` : COMMANDS.solution[0].prompt);
 
 /** Ids of the ready books that are of one of these kinds. */
 export function booksOfKinds(books: Book[], kinds: SourceType[]): string[] {

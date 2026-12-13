@@ -66,7 +66,8 @@ export function useSolveAll(onDone: (result: GenerationResult) => void, onError:
   const [running, setRunning] = useState(false);
   const [saving, setSaving] = useState(false);
   const partsRef = useRef<SolvePartState[]>([]);
-  const request = useRef<{ bookIds: string[]; language: string; title: string; fresh?: boolean } | null>(null);
+  // extra: what the person added after the command, sent with every part and kept for Solve again.
+  const request = useRef<{ bookIds: string[]; language: string; title: string; fresh?: boolean; extra?: string } | null>(null);
   // After the answers are put together: how many parts came from the saved answer key, so they can be solved again.
   const [lastRun, setLastRun] = useState<{ parts: SolvePartState[]; reused: number; from?: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -79,9 +80,11 @@ export function useSolveAll(onDone: (result: GenerationResult) => void, onError:
   async function solve(index: number, signal: AbortSignal) {
     update(index, { status: "working", error: undefined });
     try {
-      const { bookIds, language, fresh } = request.current!;
-      // part: the answer is kept as the book's answer key for these pages, and reused next time (unless fresh).
-      const data = await askPart({ prompt: partsRef.current[index].prompt, documentIds: bookIds, language, photos: [], attachedText: "", part: true, fresh }, signal);
+      const { bookIds, language, fresh, extra } = request.current!;
+      // part: the answer is kept as the book's answer key for these pages, and reused next time (unless fresh). What the
+      // person added is part of the request, so a part asked differently is never mixed up with the plain answer key.
+      const prompt = extra ? `${partsRef.current[index].prompt}\n\nThe person also asked: ${extra}` : partsRef.current[index].prompt;
+      const data = await askPart({ prompt, documentIds: bookIds, language, photos: [], attachedText: "", part: true, fresh }, signal);
       update(index, { status: isNoQuestions(data.text) ? "empty" : "done", id: data.id ?? undefined, text: data.text, reusedFrom: data.reusedFrom });
     } catch (err) {
       if (signal.aborted) return update(index, { status: "waiting" });
@@ -111,7 +114,7 @@ export function useSolveAll(onDone: (result: GenerationResult) => void, onError:
     const finished = partsRef.current.filter((p) => p.id && (p.status === "done" || p.status === "empty"));
     setSaving(true);
     try {
-      const res = await fetch("/api/documents/combine", { ...JSON_POST, body: JSON.stringify({ title: request.current?.title, parts: finished.map((p) => ({ id: p.id, label: p.label })) }) });
+      const res = await fetch("/api/documents/combine", { ...JSON_POST, body: JSON.stringify({ title: request.current?.title, extra: request.current?.extra ?? "", parts: finished.map((p) => ({ id: p.id, label: p.label })) }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? failedRequestMessage(res.status, "put the answers together"));
       const reused = finished.filter((p) => p.reusedFrom);
@@ -130,12 +133,12 @@ export function useSolveAll(onDone: (result: GenerationResult) => void, onError:
    * Starts on the chosen books. Resolves to false when the books make only one part (or the parts couldn't be
    * listed): the caller then asks the usual way, in a single request.
    */
-  async function start(bookIds: string[], language: string, title: string, fresh = false): Promise<boolean> {
+  async function start(bookIds: string[], language: string, title: string, { fresh = false, extra = "" }: { fresh?: boolean; extra?: string } = {}): Promise<boolean> {
     try {
       const res = await fetch("/api/generate/solution/parts", { ...JSON_POST, body: JSON.stringify({ documentIds: bookIds }) });
       const data = (await res.json().catch(() => ({}))) as { parts?: { label: string; prompt: string }[] };
       if (!res.ok || !Array.isArray(data.parts) || data.parts.length < 2) return false;
-      request.current = { bookIds, language, title, fresh };
+      request.current = { bookIds, language, title, fresh, extra };
       setLastRun(null);
       partsRef.current = data.parts.map((p) => ({ ...p, status: "waiting" as const }));
       setParts(partsRef.current);
