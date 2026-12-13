@@ -33,6 +33,8 @@ export interface GenerationRequest {
   stream: boolean;
   /** One part of "Solve all exercise questions": its answer is kept as the book's answer key for those pages. */
   part: boolean;
+  /** The attached file's text as sent (also inside `prompt`), kept with the answer for "Solve again". */
+  attachedText: string;
 }
 
 /** Checks a request for an answer and returns it cleaned up, or the message to show. */
@@ -75,6 +77,7 @@ export function parseGenerationRequest(
       fresh: b.fresh === true,
       stream: b.stream === true,
       part: b.part === true,
+      attachedText,
     },
   };
 }

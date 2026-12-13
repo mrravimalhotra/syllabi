@@ -20,6 +20,8 @@ export type SavedAnswer = Answer & {
   worked: WorkedProblem | null;
   /** From a library shared while testing: shown and downloadable, but not deleted, followed up or edited. */
   shared?: boolean;
+  /** How to ask it again afresh; null when it can't be (made from photos, or a shared answer). */
+  again?: { task: string; solveAll: boolean } | null;
 };
 
 /** The saved answer as it should be shown: a worked example, a study pack, an old PDF-only answer, or a written answer. */

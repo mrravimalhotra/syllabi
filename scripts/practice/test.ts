@@ -50,6 +50,8 @@ import { byDueDate, bySubject, helpQuestion, missingDiaryDay, pairUp } from "@/l
 import { diaryFromPages, diaryFromText } from "@/lib/homework/diary-text";
 import type { MatchedChunk } from "@/types/database";
 import { BOARD_COLUMNS, BOARD_ROWS, makeBoardGame, makeFamilySheet, makeMatchSheet, schoolFamilySheet, schoolMatchSheet } from "@/lib/kindergarten/worksheets";
+import { againOf, requestToKeep, solveAllRequest } from "@/lib/generation/again";
+import type { GeneratedDocumentRow } from "@/types/database";
 import { BOARD_WORDS, CVC_WORDS, familiesOf, rimeOf, SIGHT_LEVELS, SIGHT_SETS, VOWELS } from "@/lib/kindergarten/words";
 
 const DEFAULT_CVC_FOR_TEST = { vowels: ["a" as const], questions: 5 };
@@ -1262,6 +1264,28 @@ function q0(): Question {
   check(scoreCase({ correct: 2, complete: 2, grounded: 2, notes: "" }, { missing: [], unwanted: [] }).score === 100, "Quality: a perfect answer scores 100 and passes");
   const capped = scoreCase({ correct: 2, complete: 2, grounded: 2, notes: "" }, { missing: ["1556"], unwanted: [] });
   check(!capped.pass && capped.score === 75, "Quality: a missing must-have fact fails the case even if the examiner liked it");
+}
+
+{
+  // "Solve again" on a saved answer (owner, 13 Dec): it keeps how it was asked, and is asked afresh from that.
+  const A = "00000000-0000-0000-0000-0000000000a1";
+  const B = "00000000-0000-0000-0000-0000000000b2";
+  const row = (patch: Partial<GeneratedDocumentRow>) =>
+    ({ id: "x", student_id: "s", task_type: "solution", title: "Q", content: "", sources: [], created_at: "", request: null, ...patch }) as GeneratedDocumentRow;
+  const req = { typedPrompt: "Explain photosynthesis", attachedText: "", documentIds: [A], language: "hi", part: false, photos: [] } as never;
+  const kept = requestToKeep(req)!;
+  const again = againOf(row({ request: kept }));
+  check(again !== null && !again.solveAll && again.prompt === "Explain photosynthesis" && again.documentIds?.[0] === A && again.language === "hi", "Solve again: a typed question is asked again with its books and language");
+  check(requestToKeep({ ...(req as object), photos: [{ data: "x", mimeType: "image/jpeg" }] } as never) === null, "Solve again: an answer made from photos keeps no request (the photos aren't kept)");
+  check(againOf(row({ request: { ...kept, part: true } })) === null, "Solve again: a Solve all part isn't offered on its own");
+  const combined = solveAllRequest([{ request: { ...kept, documentIds: [A, B], part: true }, sources: [] }, { request: null, sources: [{ document_id: B } as never] }]);
+  const all = againOf(row({ title: "All exercise questions: History", request: combined }));
+  check(all?.solveAll === true && all.documentIds.join() === `${A},${B}` && all.language === "hi", "Solve again: a combined Solve all is solved again on its books");
+  // 13 Dec: answers saved before this keep no request; a Solve all is still known by its title, its books by its sources.
+  const old = againOf(row({ title: "Solve every question of every exercise in the selected books, in order, to th...", sources: [{ document_id: A }, { document_id: B }, { document_id: A }] as never }));
+  check(old?.solveAll === true && old.documentIds.join() === `${A},${B}` && old.language === null, "Solve again: an older Solve all answer is solved again on the books it cites");
+  check(againOf(row({ title: "Explain photosynthesis" })) === null, "Solve again: an older answer that isn't a Solve all isn't offered (how it was asked isn't known)");
+  check(againOf(row({ task_type: "paper_check", request: kept })) === null && againOf(row({ task_type: "study_pack", request: kept })) === null, "Solve again: paper checks and study packs aren't offered");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -130,12 +130,12 @@ export function useSolveAll(onDone: (result: GenerationResult) => void, onError:
    * Starts on the chosen books. Resolves to false when the books make only one part (or the parts couldn't be
    * listed): the caller then asks the usual way, in a single request.
    */
-  async function start(bookIds: string[], language: string, title: string): Promise<boolean> {
+  async function start(bookIds: string[], language: string, title: string, fresh = false): Promise<boolean> {
     try {
       const res = await fetch("/api/generate/solution/parts", { ...JSON_POST, body: JSON.stringify({ documentIds: bookIds }) });
       const data = (await res.json().catch(() => ({}))) as { parts?: { label: string; prompt: string }[] };
       if (!res.ok || !Array.isArray(data.parts) || data.parts.length < 2) return false;
-      request.current = { bookIds, language, title };
+      request.current = { bookIds, language, title, fresh };
       setLastRun(null);
       partsRef.current = data.parts.map((p) => ({ ...p, status: "waiting" as const }));
       setParts(partsRef.current);

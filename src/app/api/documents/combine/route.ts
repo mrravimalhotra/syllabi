@@ -7,6 +7,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { cleanText, isUuid } from "@/lib/validate";
 import type { GeneratedDocumentRow } from "@/types/database";
 import { libraryOwners } from "@/lib/library-owners";
+import { solveAllRequest } from "@/lib/generation/again";
 
 const MAX_PARTS = 60;
 
@@ -51,6 +52,8 @@ export async function POST(request: Request) {
         search_suggestions_html: answered.map((p) => p.row.search_suggestions_html).find(Boolean) ?? null,
         checks: answered.flatMap((p) => (p.row.checks ?? []).map((c) => (c.ok ? c : { ...c, message: `${p.label}: ${c.message}` }))),
         confidence,
+        // Its books and language, for "Solve again".
+        request: solveAllRequest(parts.map((p) => p.row)),
       })
       .select("*")
       .single();

@@ -13,6 +13,7 @@ import { parseGenerationRequest, type GenerationRequest } from "@/lib/generation
 import { parseFollowUps } from "@/lib/generation/follow-up";
 import { startRunLog, type RunLog } from "@/lib/generation/run-log";
 import type { GeneratedDocumentRow, Student } from "@/types/database";
+import { requestToKeep } from "@/lib/generation/again";
 
 /** How a streamed answer reports its progress: draft pieces, a restart, and the checking stages. */
 type StreamHooks = Pick<GenerationInput, "onText" | "onRestart" | "onStage">;
@@ -109,6 +110,7 @@ async function makeAndSaveAnswer(
       cache_key: cacheKey,
       checks: result.checks,
       confidence: result.confidence,
+      request: requestToKeep(req),
     })
     .select("id")
     .single();

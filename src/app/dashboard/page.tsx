@@ -15,6 +15,7 @@ import { ActivityScreen } from "@/components/menu/Tiles";
 import { preloadMarkdown } from "@/components/Markdown";
 import { PageSkeleton } from "@/components/ui";
 import { isSolveAll, planCommand, type QuickCommand } from "@/app/dashboard/_ask/commands";
+import { useAgain } from "@/app/dashboard/_ask/useAgain";
 import { SolveAllCard } from "@/app/dashboard/_ask/SolveAllCard";
 import { useSolveAll } from "@/app/dashboard/_ask/useSolveAll";
 import { blockedReason, buildRequestBody, calculationAnswer, questionProblem, type Question } from "@/app/dashboard/_ask/build-request";
@@ -95,10 +96,8 @@ function AskSyllabi() {
     loadMe().catch(() => {});
   }, []);
 
-  // A tool screen is open, so an answer is likely: fetch its formatter now rather than when the answer arrives.
-  useEffect(() => {
-    if (tool) preloadMarkdown();
-  }, [tool]);
+  // A tool screen is open, so an answer is likely: fetch its formatter now, not when the answer arrives.
+  useEffect(() => void (tool && preloadMarkdown()), [tool]);
 
   const language: AnswerLanguage = answerLanguage ?? me?.student.answer_language ?? "auto";
   // The chapter for a study pack: the book picked (none is pre-chosen). Attached pages win over it (see buildRequestBody).
@@ -180,6 +179,7 @@ function AskSyllabi() {
     if (await again.done) attachments.clear();
   }
 
+  useAgain(params.get("again"), me !== null, { language, setLanguage: setAnswerLanguage, setPrompt, setAnswerTask, setError, books, solveAll, generation, attachments, router });
   const noBookSelected = usesBooks(tab) && books.books.length > 0 && books.activeIds.length === 0;
   const overQuota = me?.quota.overQuota ?? false;
   const blocked = blockedReason({ overQuota, noBookSelected, readingFiles, choosingPages: attachments.longPdfs.length > 0 });

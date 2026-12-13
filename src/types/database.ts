@@ -124,4 +124,6 @@ export interface GeneratedDocumentRow {
   created_at: string;
   /** A "Solve all" part: the combined answer it belongs to (hidden from My Documents, kept for reuse). */
   part_of?: string | null;
+  /** How it was asked, for "Solve again" (lib/generation/again.ts); null for answers from photos and older ones. */
+  request?: Record<string, unknown> | null;
 }

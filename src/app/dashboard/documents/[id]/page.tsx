@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnswerBody, type SavedAnswer } from "@/app/dashboard/documents/[id]/_parts/AnswerBody";
 import { EditableName } from "@/components/EditableName";
-import { ChevronLeftIcon, DocumentIcon, TrashIcon } from "@/components/icons";
+import { ChevronLeftIcon, DocumentIcon, RefreshIcon, TrashIcon } from "@/components/icons";
 import { OFFLINE_MESSAGE, failedRequestMessage } from "@/lib/http-errors";
 import { Alert, EmptyState, Skeleton, button, card, cx } from "@/components/ui";
 
@@ -94,6 +94,14 @@ export default function AnswerPage() {
               <EditableName value={answer.title} onSave={rename} className="min-w-0 max-w-full font-medium text-slate-800" />
             )}
           </div>
+          {answer.again && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 print:hidden">
+              <Link href={`/dashboard?tool=${answer.again.task}&again=${answer.id}`} className={button.secondary}>
+                <RefreshIcon className="h-4 w-4" /> {answer.again.solveAll || answer.again.task === "solution" ? "Solve again" : "Make a new answer"}
+              </Link>
+              <span className="text-xs text-slate-500">Makes it afresh with the latest checks; this one stays until you delete it.</span>
+            </div>
+          )}
           <AnswerBody answer={answer} onDelete={remove} />
           {answer.text === null && !answer.shared && (
             <button type="button" onClick={remove} className={button.dangerGhost}>

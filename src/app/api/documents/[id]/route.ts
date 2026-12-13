@@ -6,6 +6,7 @@ import { parseFollowUps } from "@/lib/generation/follow-up";
 import { withImageUrls } from "@/lib/generation/sources";
 import { deletePrefix } from "@/lib/storage";
 import { cleanText } from "@/lib/validate";
+import { againOf } from "@/lib/generation/again";
 
 const GONE = "That answer no longer exists. Open My Documents to find it.";
 
@@ -25,6 +26,8 @@ export async function GET(_request: Request, { params }: Params) {
       id: answer.id,
       // From a shared library: it can be read but not renamed, deleted or followed up.
       shared: answer.student_id !== user.id,
+      // How to ask it again afresh ("Solve again"); only the owner's own answers.
+      again: answer.student_id === user.id ? againOf(answer) : null,
       title: answer.title,
       taskType: answer.task_type,
       createdAt: answer.created_at,
