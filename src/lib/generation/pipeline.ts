@@ -157,9 +157,16 @@ function independentChecks(review: VerifyProblem[] | null, examined: boolean): A
  * independent check found right settled as a note (Report #11), then the independent check's result.
  */
 function finalChecks(checks: AnswerCheck[], review: VerifyProblem[] | null, examined: boolean): AnswerCheck[] {
-  const reviewFoundNothing = examined && (review ?? []).length === 0;
-  return [...settleWordDoubts(checks, reviewFoundNothing), ...independentChecks(review, examined)];
+  return [...settleWordDoubts(checks, examined ? (review ?? []).map((p) => p.where) : null), ...independentChecks(review, examined)];
 }
+
+/**
+ * How the writer fixes a page reference the check doubted. Word overlap can't tell an interpretation of a story or
+ * passage, or a description of a picture, from a claim the page doesn't hold, so both ways out are given (Report #10:
+ * interpretations were being marked "(general knowledge)" while still citing the page).
+ */
+const CITATION_FIX =
+  'cite the source it really comes from. An interpretation of a story, poem or passage, or a description of a picture, drawn from that page keeps its citation, with no "(general knowledge)" mark; only a fact from outside the books is marked "(general knowledge)", without a citation';
 
 /** Which independent check found a problem, as told to the writer when it is asked to fix it. */
 function foundBy(p: VerifyProblem): string {
@@ -565,7 +572,7 @@ async function checkAndRepair(input: {
     if (nothingToRewrite(marking, problems, review)) break;
     onStage?.("fixing");
     const found = [
-      ...problems.map((c) => `- ${c.message} (found by Syllabi's exact calculator or marks counter)`),
+      ...problems.map((c) => `- ${c.message} (${c.kind === "citation" ? `found by Syllabi's page-reference check: ${CITATION_FIX}` : "found by Syllabi's exact calculator or marks counter"})`),
       ...(review ?? []).map(
         (p) =>
           `- ${problemForRepair(p)} (${foundBy(p)})`

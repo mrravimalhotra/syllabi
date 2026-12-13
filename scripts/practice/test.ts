@@ -826,6 +826,15 @@ check(internalEmail("guest") === "guest@guest.syllabi-study.vercel.app", "Stand-
     check(sum.every((q) => q.correct <= 75), "Per question: a wrong sum found in the whole answer still lowers every question");
     const twice = combinedConfidence([{ label: "B: pages 1 to 3", confidence: part }, { label: "B: pages 4 to 5", confidence: part }], combinedText)!;
     check(twice.reasons.filter((x) => /is scored on its own/.test(x)).length === 1, "Per question: the combined reasons say it once");
+    // 13 Dec: an answer describing a painting on the page it cites counts as from the book, not 0%.
+    {
+      const ctx = [{ content: "[Figure 2.12: A painting of Lord Krishna lifting Mount Govardhan.] Observe it and answer.", page_number: 1, source_type: "textbook", similarity: 0.8 }];
+      const pic = Array.from({ length: 4 }, (_, n) => `**Q${n + 1}. What colours does the painting use?**\n**Ans:** Bright yellow robes glow against stormy blue-grey clouds over green hills. (p. 1)`).join("\n\n");
+      const scored = scoreAnswer({ ...base, context: ctx, text: pic }).questions!;
+      check(scored.every((x) => x.fromBook >= 85), `Per question: an answer describing a picture on its cited page counts as from the book (${scored.map((x) => x.fromBook).join(",")})`);
+      const elsewhere = scoreAnswer({ ...base, context: ctx, text: pic.replaceAll("(p. 1)", "(p. 9)") }).questions!;
+      check(elsewhere.every((x) => x.fromBook < 85), "Per question: not when it cites a page without the picture");
+    }
     // Report #14: a sample paper's questions are new by design; they aren't scored one by one against the pages.
     const paper = scoreAnswer({ ...base, text: SOIL_EXERCISE_ANSWER, newQuestions: true });
     check(!paper.questions && !paper.review && paper.fromBook === 85 && paper.correct >= 85, `Per question: a sample paper gets one overall score, no "0% from your books" per question (${paper.correct}:${paper.fromBook})`);
@@ -1085,11 +1094,17 @@ function q0(): Question {
   // Report #11: page references in the answer's own words, found right by the independent check, are not problems.
   {
     const doubtsOnly = [...doubted, ...doubted];
-    const settled = settleWordDoubts(doubtsOnly, true);
+    const settled = settleWordDoubts(doubtsOnly, []);
     check(settled.length === 1 && settled[0].ok && /2 page references are in the answer's own words/.test(settled[0].message), "Citations: word-only doubts become one note when the independent check found nothing");
-    check(settleWordDoubts(doubtsOnly, false).every((c) => !c.ok), "Citations: word-only doubts stay problems when the independent check found mistakes or couldn't run");
+    check(settleWordDoubts(doubtsOnly, null).every((c) => !c.ok), "Citations: word-only doubts stay problems when the independent check couldn't run");
+    check(settleWordDoubts(doubtsOnly, ["Q1"]).every((c) => !c.ok), "Citations: a doubt stays when the check found a problem in the same question");
+    check(settleWordDoubts(doubtsOnly, ["the answer"]).every((c) => !c.ok), "Citations: doubts stay when the check found a problem it couldn't place");
+    // 13 Dec (owner: the app resolves these itself): a problem in Q3 to Q5 no longer keeps a doubt about Q1 or Q2.
+    const q = (n: number) => ({ kind: "citation" as const, ok: false, message: `Q${n} cites p. 6, but its words don't closely match that page.` });
+    const mixed = settleWordDoubts([q(1), q(2), q(4)], ["CBA-2, Q3 to Q5"]);
+    check(mixed.filter((c) => !c.ok).map((c) => c.message.slice(0, 2)).join() === "Q4" && mixed.some((c) => c.ok && /2 page references/.test(c.message)), "Citations: doubts are settled question by question");
     const missing = checkCitations("**Ans:** Something. [S9]", passages);
-    check(settleWordDoubts(missing, true).some((c) => !c.ok), "Citations: a source that doesn't exist stays a problem");
+    check(settleWordDoubts(missing, []).some((c) => !c.ok), "Citations: a source that doesn't exist stays a problem");
   }
   // Report #10: an interpretation that cites the story was also marked "(general knowledge)".
   check(
@@ -1097,7 +1112,15 @@ function q0(): Question {
       "- **Logical reasoning:** He deduced it from the hat. (p. 14)\n**Ans:** Yes, I read them. (general knowledge)",
     "Citations: an answer that cites a page loses a contradictory \"(general knowledge)\" mark; one without a citation keeps it"
   );
-  check(/interpretation of a story, poem or passage drawn from that page keeps its citation/.test(doubted[0].message), "Citations: a doubted citation tells the fix that an interpretation keeps its citation");
+  check(doubted[0].message === "Q1 cites p. 52, but its words don't closely match that page.", "Citations: the doubt shown to the parent says only what was found (how to fix it goes to the writer)");
+  {
+    // 13 Dec: questions on a painting were doubted, and scored 0% from the book, because a picture has no words to match.
+    const painting = chunk("f", 1, "[Figure 2.12: A painting showing Lord Krishna lifting Mount Govardhan.] Observe it carefully and answer.", "History");
+    const about = "**Q4. How would you describe the colour scheme of the painting?**\n**Ans:** Bright yellow robes stand out against dark blue-grey storm clouds. [S1]";
+    check(checkCitations(about, [painting]).every((c) => c.ok), "Citations: an answer describing a picture on the cited page is not doubted");
+    check(checkCitations(about.replace("of the painting", "of the chapter"), [painting]).some((c) => !c.ok), "Citations: an answer not about a picture is still doubted");
+    check(!checkCitations(about, [chunk("g", 1, "Rajput kingdoms grew in the 18th century under many rulers.", "History")]).every((c) => c.ok), "Citations: a picture question citing a page with no picture is still doubted");
+  }
 }
 {
   // Dark mode: the automatic block and the chosen-Dark block in globals.css hold the same colours.

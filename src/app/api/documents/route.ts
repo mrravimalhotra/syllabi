@@ -21,6 +21,9 @@ export async function GET() {
     .order("created_at", { ascending: false });
 
   if (error) return NextResponse.json({ error: userMessage(error, "documents GET") }, { status: 500 });
-  const list = (data ?? []).map(({ student_id, ...d }) => (student_id === student.id ? d : { ...d, shared: true }));
+  // A shared library's paper checks stay private (owner, 13 Dec: share books and answers, not paper checks).
+  const list = (data ?? [])
+    .filter((d) => d.student_id === student.id || d.task_type !== "paper_check")
+    .map(({ student_id, ...d }) => (student_id === student.id ? d : { ...d, shared: true }));
   return NextResponse.json({ documents: [...list.filter((d) => !("shared" in d)), ...list.filter((d) => "shared" in d)] });
 }

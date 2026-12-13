@@ -6,6 +6,7 @@
 import { splitAnswerBlocks } from "@/lib/generation/blocks";
 import { withoutHandwriting } from "@/lib/rag/handwriting";
 import type { AnswerCheck } from "@/types/database";
+import { describesPicture } from "@/lib/generation/citations";
 
 export type Level = "green" | "amber" | "red";
 
@@ -365,7 +366,11 @@ function questionScores(input: ConfidenceInput): (QuestionScore & { problems: nu
     const own = analyse(block.text, input.context, known).share ?? analyse(block.text.replace(/\*\*/g, " ").replace(/\bAns(?:wer)?:/gi, ". "), input.context, known).share;
     // Still too little (a one-word answer to a short question): go by how well the pages matched, as for a whole answer.
     const share = input.context.length === 0 ? 0 : (own ?? (input.coverageLow ? 40 : 85));
-    const confirmed = checkedClean(problems) && CITES_PAGE.test(block.text) && !OUTSIDE_NOTE.test(block.text);
+    // An answer describing a picture on the pages (a painting, a map) can't be found in their words: with no problem
+    // found in it, it counts as from the book, like an answer the check confirmed (13 Dec: painting questions scored 0%).
+    const citedPages = new Set([...block.text.matchAll(/\bp\.\s*(\d+)/g)].map((m) => Number(m[1])));
+    const picture = problems === 0 && describesPicture(block.text, input.context.filter((c) => c.page_number != null && citedPages.has(c.page_number)));
+    const confirmed = (checkedClean(problems) || picture) && CITES_PAGE.test(block.text) && !OUTSIDE_NOTE.test(block.text);
     const fromBook = confirmed ? Math.max(share, 85) : share;
     // The same rule as the whole answer's (see correctness), applied to this question alone.
     let correct = 55 + 0.4 * fromBook - Math.min(40, 20 * problems) + (checkedClean(problems) ? 5 : 0) - (unchecked ? 10 : 0);

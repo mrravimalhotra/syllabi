@@ -41,6 +41,10 @@ How to check:
 4. Do not report style, wording, length, layout, or an acceptable answer phrased differently from
    yours. Do not report a common fact that is true. If the reference material is empty, judge
    correctness from your own knowledge and do not report "unsupported".
+   Questions written by hand on a worksheet or in a notebook (often dictated by the teacher) are real
+   questions: answering them is right, so don't report them for being handwritten. A question about a
+   picture on the page (a painting, photo, map or source) is answered by looking at the picture: a
+   description of what it shows is not "unsupported" because the page's words don't say it.
 
 For each problem give where it is (the question label, e.g. "Q3 (b)", or "the answer"), what is wrong
 in one sentence, and the correct version in one sentence. If there are no problems, return an empty
