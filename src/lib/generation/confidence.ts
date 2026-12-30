@@ -487,7 +487,8 @@ export function combinedConfidence(parts: { label: string; confidence: AnswerCon
       `Each of the ${questions.length} questions is scored on its own (see "By question"); the two numbers are their average.`,
       ...scored
         .flatMap((p) => p.confidence.reasons)
-        .filter((r) => !/is scored on its own/.test(r))
+        // A part's own share of words from the books says nothing about the whole: its questions are averaged instead.
+        .filter((r) => !/is scored on its own|^About \d+% of the answer is not found/.test(r))
         .filter((r, i, a) => a.indexOf(r) === i)
         .slice(0, 4),
     ],
