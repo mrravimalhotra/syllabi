@@ -38,6 +38,7 @@ import { parseProfileUpdate } from "@/lib/profile-update";
 import { extendedGuestUntil, parseAccountUpdate } from "@/lib/account-update";
 import { parseStudyPackRequest } from "@/lib/study-pack/request";
 import { parseProblem } from "@/lib/worked/parse";
+import { byDeadline } from "@/lib/deadline";
 import { describeOutcome } from "@/app/dashboard/library/_parts/upload-book";
 import { LOGIN_ID, internalEmail, looksLikeLoginId, normaliseLoginId } from "@/lib/login-id";
 import { readAnswerStream } from "@/lib/answer-stream";
@@ -1289,6 +1290,21 @@ function q0(): Question {
   check(old?.solveAll === true && old.documentIds.join() === `${A},${B}` && old.language === null, "Solve again: an older Solve all answer is solved again on the books it cites");
   check(againOf(row({ title: "Explain photosynthesis" })) === null, "Solve again: an older answer that isn't a Solve all isn't offered (how it was asked isn't known)");
   check(againOf(row({ task_type: "paper_check", request: kept })) === null && againOf(row({ task_type: "study_pack", request: kept })) === null, "Solve again: paper checks and study packs aren't offered");
+}
+
+// 30 Dec, Report #16: checks still running when the server's time is nearly up are dropped, so the answer is saved.
+{
+  const slow = new Promise<string>((resolve) => setTimeout(() => resolve("late"), 200));
+  check((await byDeadline(slow, Date.now() + 20)) === null, "Deadline: work not done in time is dropped");
+  check((await byDeadline(Promise.resolve("in time"), Date.now() + 1000)) === "in time", "Deadline: work done in time is kept");
+  check((await byDeadline(Promise.resolve("x"), Date.now() - 1)) === null, "Deadline: nothing is waited for once the time is up");
+  check((await byDeadline(Promise.resolve("no limit"), Infinity)) === "no limit", "Deadline: no deadline waits for the work");
+  let threw = false;
+  await byDeadline(Promise.reject(new Error("busy")), Date.now() + 1000).catch(() => (threw = true));
+  check(threw, "Deadline: a failure in time is still reported");
+  await byDeadline(new Promise((_, reject) => setTimeout(() => reject(new Error("late failure")), 50)), Date.now() + 5);
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  check(true, "Deadline: a failure after the deadline is dropped (no unhandled rejection)");
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

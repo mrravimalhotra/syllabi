@@ -1,3 +1,4 @@
+import { byDeadline } from "@/lib/deadline";
 import { generateCompletion } from "@/lib/llm";
 import { recordTokenUsage } from "@/lib/llm/usage";
 import { fullContextBudget } from "@/lib/rag/budget";
@@ -176,6 +177,14 @@ function foundBy(p: VerifyProblem): string {
 }
 
 
+/** The problems the checks found, as listed for the writer to fix. */
+function problemsForWriter(problems: AnswerCheck[], review: VerifyProblem[] | null): string[] {
+  return [
+    ...problems.map((c) => `- ${c.message} (${c.kind === "citation" ? `found by Syllabi's page-reference check: ${CITATION_FIX}` : "found by Syllabi's exact calculator or marks counter"})`),
+    ...(review ?? []).map((p) => `- ${problemForRepair(p)} (${foundBy(p)})`),
+  ];
+}
+
 /** After this long since writing began, the fix and its re-check think less, so the answer is in well within the time limit. */
 const LATE_MS = 120_000;
 /** A checked paper's doubtful questions get a blind marking only if this long since writing began has not passed (the limit is 300 s). */
@@ -183,6 +192,13 @@ const BLIND_CHECK_BY_MS = 190_000;
 /** Rounds of fixing an answer the checks found problems in (the second only before LATE_MS). */
 const MAX_REPAIR_ROUNDS = 2;
 const LATE_THINKING = 1024;
+/** From the start of the request, when the answer must be ready to save (the limit is 300 s; saving and scoring follow). */
+const SAVE_BY_MS = 270_000;
+/** A fix (rewriting the answer and checking it again) is begun only with this much time left before saving. */
+const FIX_NEEDS_MS = 75_000;
+/** Writing an answer again and checking it is begun only with this much time left. */
+const REWRITE_NEEDS_MS = 150_000;
+
 
 /**
  * Shared generation pipeline: quota check → RAG retrieval → LLM call → usage
@@ -206,6 +222,10 @@ export async function runGeneration({
   // The allowance check runs alongside the (cheap) photo reading and search
   // below instead of before them, and still stops the request before the
   // main AI call.
+  // The answer is saved by this time even if its checks or fix are still running: the server stops at 300 s and an
+  // answer written but not saved is lost (Report #16: a busy Gemini took 2.5 minutes to start, and three parts of a
+  // Solve all were cut off while being checked).
+  const saveBy = Date.now() + SAVE_BY_MS;
   const timings: GenerationTimings = {
     readingPhotosMs: 0,
     searchMs: 0,
@@ -279,6 +299,7 @@ export async function runGeneration({
     attachedPages: new Set(sourceImages.keys()),
     searchQuery,
     timings,
+    saveBy,
     onText,
     onRestart,
     onStage,
@@ -359,11 +380,14 @@ export async function writeAndCheck(input: {
   attachedPages?: ReadonlySet<string>;
   searchQuery: string;
   timings: GenerationTimings;
+  /** When the answer must be ready to save (ms since 1970); no limit when left out. */
+  saveBy?: number;
   onText?: (delta: string) => void;
   onRestart?: () => void;
   onStage?: (stage: AnswerStage) => void;
 }): Promise<{ result: CompletionResult; checks: AnswerCheck[] }> {
   const { taskType, student, prompt, language, chunks, coverageLow, photos, sourcePageImages, attachedPages, searchQuery, timings, onText, onRestart, onStage } = input;
+  const saveBy = input.saveBy ?? Infinity;
   const photoNote =
     photos.length > 0
       ? `\n\n(The first ${photos.length} attached image(s) are photos from the user — the question to work on. Any further images are reference-material pages.)`
@@ -400,12 +424,13 @@ export async function writeAndCheck(input: {
     usage: result.usage,
   });
 
-  const repairInput = { taskType, studentId: student.id, request, chunks, photos, searchQuery, prompt, timings, onStage };
+  const repairInput = { taskType, studentId: student.id, request, chunks, photos, searchQuery, prompt, timings, saveBy, onStage };
   const checked = await checkAndRepair({ ...repairInput, result });
   // Google's limits were all used up, so the free backup wrote it: said plainly with the answer.
   if (result.limitBackup) return { result: checked.result, checks: [...checked.checks, LIMIT_BACKUP_NOTE] };
   // A free-written answer that Gemini couldn't check is not shown unchecked: Gemini writes the answer instead.
-  if (writtenFree(checked.result) && checked.checks.some((c) => c === NOT_DOUBLE_CHECKED)) {
+  // Only while there is time to write and check it again; otherwise it is saved with the note that it wasn't checked.
+  if (writtenFree(checked.result) && checked.checks.some((c) => c === NOT_DOUBLE_CHECKED) && saveBy - Date.now() > REWRITE_NEEDS_MS) {
     console.warn("[free writer] the free answer couldn't be checked; Gemini writes it");
     onRestart?.();
     const again = await generateCompletion({ ...request, onText: onText && shown, onRestart });
@@ -496,9 +521,10 @@ async function checkAndRepair(input: {
   searchQuery: string;
   prompt: string;
   timings: GenerationTimings;
+  saveBy: number;
   onStage?: (stage: AnswerStage) => void;
 }): Promise<{ result: CompletionResult; checks: AnswerCheck[] }> {
-  const { taskType, studentId, request, chunks, photos, searchQuery, prompt, timings, onStage } = input;
+  const { taskType, studentId, request, chunks, photos, searchQuery, prompt, timings, saveBy, onStage } = input;
   let result = input.result;
   // Roughly when writing began: the checks and the fix think less once the answer is running late.
   const began = Date.now() - timings.writingMs;
@@ -514,7 +540,7 @@ async function checkAndRepair(input: {
     const examine = () => verifyAnswer({ taskType, question: request.prompt, answer: text, context: request.context, photos, gate, thinking: late() ? LATE_THINKING : THINKING[taskType] || 2048 });
     // A check that couldn't run (busy, an unreadable reply) is tried once more while there is time, rather than
     // showing the answer as not double-checked.
-    const verified = (await examine()) ?? (late() ? null : await examine());
+    const verified = (await byDeadline(examine(), saveBy)) ?? (late() ? null : await byDeadline(examine(), saveBy));
     if (!verified) return null;
     await recordTokenUsage({
       studentId,
@@ -546,10 +572,11 @@ async function checkAndRepair(input: {
   let checks = runChecks(result.text);
   const maths = (taskType === "solution" || taskType === "ad_hoc") && checks.some((c) => c.kind === "calculation");
   const marking = taskType === "paper_check";
+  // A check not done by the time the answer must be saved counts as one that couldn't run.
   const [firstReview, secondFinals, secondMarking] = await Promise.all([
     runReview(result.text),
-    maths ? runSecondSolve() : Promise.resolve(null),
-    marking ? runSecondMarking() : Promise.resolve(null),
+    maths ? byDeadline(runSecondSolve(), saveBy) : Promise.resolve(null),
+    marking ? byDeadline(runSecondMarking(), saveBy) : Promise.resolve(null),
   ]);
   // A checked paper: questions the two markings differ on are marked a third time by a head examiner, whose mark
   // is final, so the teacher gets one mark for each question (lib/generation/settle-marking.ts).
@@ -567,18 +594,14 @@ async function checkAndRepair(input: {
   const problemCount = (failed: AnswerCheck[], found: VerifyProblem[] | null) => failed.length + (found?.length ?? 0);
   const repairStart = Date.now();
   // Up to two rounds of fixing: a second only when the first helped, problems remain and there is time.
-  for (let round = 0; round < MAX_REPAIR_ROUNDS && (round === 0 || !late()); round++) {
+  // A fix is begun only when there is time to finish it before saving, and one still running then is dropped.
+  const timeToFix = (round: number) => (round === 0 || !late()) && saveBy - Date.now() > FIX_NEEDS_MS;
+  for (let round = 0; round < MAX_REPAIR_ROUNDS && timeToFix(round); round++) {
     const problems = checks.filter((c) => !c.ok);
     if (nothingToRewrite(marking, problems, review)) break;
     onStage?.("fixing");
-    const found = [
-      ...problems.map((c) => `- ${c.message} (${c.kind === "citation" ? `found by Syllabi's page-reference check: ${CITATION_FIX}` : "found by Syllabi's exact calculator or marks counter"})`),
-      ...(review ?? []).map(
-        (p) =>
-          `- ${problemForRepair(p)} (${foundBy(p)})`
-      ),
-    ];
-    const repaired = await generateCompletion({
+    const found = problemsForWriter(problems, review);
+    const fix = generateCompletion({
       ...request,
       ...(late() ? { thinking: LATE_THINKING } : {}),
       prompt:
@@ -590,6 +613,8 @@ async function checkAndRepair(input: {
         "Write the complete answer again, keeping everything else the same." +
         `\n\nDraft answer:\n${result.text}`,
     });
+    const repaired = await byDeadline(fix, saveBy);
+    if (!repaired) break;
     await recordTokenUsage({
       studentId,
       taskType,

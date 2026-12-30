@@ -75,6 +75,10 @@ const FIRST_WORDS_TIMEOUT_MS = 90_000;
 const PAPER_CHECK_FIRST_WORDS_TIMEOUT_MS = 150_000;
 // Once words are coming, a pause this long means the stream has stalled.
 const STALL_TIMEOUT_MS = 60_000;
+// The free key waits a third less for first words, since the paid key is ready behind it: a silent free model that was
+// waited on for the full 90 s left too little of the server's 5 minutes for the paid answer to be checked and saved
+// (Report #16, 30 Dec).
+const FREE_KEY_WAIT_SHARE = 2 / 3;
 const limit = (name: string, fallback: number) => Number(process.env[name]) || fallback;
 
 /** A silent model counts as busy (the 503 wording), so the stand-in takes over and the model is paused for a while. */
@@ -90,7 +94,7 @@ class SilentModelError extends Error {
  * the end as usual. A second try after pieces were shown first says so
  * (`onRestart`), so the screen can start the draft over.
  */
-function caller(req: CompletionRequest, body: Body) {
+function caller(req: CompletionRequest, body: Body, free = false) {
   let emitted = false;
   return async (model: GeminiModel) => {
     if (!req.onText) return quietCall(model, body);
@@ -100,7 +104,8 @@ function caller(req: CompletionRequest, body: Body) {
     }
     // Silence is cut off: first while waiting for the reply, then between pieces.
     const controller = new AbortController();
-    let silentFor = limit("GEMINI_FIRST_WORDS_TIMEOUT_MS", req.taskType === "paper_check" ? PAPER_CHECK_FIRST_WORDS_TIMEOUT_MS : FIRST_WORDS_TIMEOUT_MS);
+    const firstWords = limit("GEMINI_FIRST_WORDS_TIMEOUT_MS", req.taskType === "paper_check" ? PAPER_CHECK_FIRST_WORDS_TIMEOUT_MS : FIRST_WORDS_TIMEOUT_MS);
+    let silentFor = free ? Math.round(firstWords * FREE_KEY_WAIT_SHARE) : firstWords;
     let heard = false;
     let timer = setTimeout(() => controller.abort(), silentFor);
     let streamed: Awaited<ReturnType<GeminiModel["generateContentStream"]>> | undefined;
@@ -249,13 +254,13 @@ async function completeWith(req: CompletionRequest & { model: string }, patient 
 function completeOnce(req: CompletionRequest & { model: string }, patient = true): Promise<CompletionResult> {
   return withFreeKeyFirst(
     req.model,
-    async (key, free) => ({ ...(await completeWithKey(req, key, patient && !free)), ...(free ? { freeTier: true } : {}) }),
+    async (key, free) => ({ ...(await completeWithKey(req, key, patient && !free, free)), ...(free ? { freeTier: true } : {}) }),
     () => req.onRestart?.()
   );
 }
 
 /** One Gemini call with the given model and key (search first when allowed, then without). With `patient` false, a busy or rate-limited reply fails at once instead of waiting and retrying. */
-async function completeWithKey(req: CompletionRequest & { model: string }, key: string, patient: boolean): Promise<CompletionResult> {
+async function completeWithKey(req: CompletionRequest & { model: string }, key: string, patient: boolean, free = false): Promise<CompletionResult> {
   const genAI = new GoogleGenerativeAI(key);
   const modelWith = (search: boolean) =>
     genAI.getGenerativeModel({
@@ -263,7 +268,7 @@ async function completeWithKey(req: CompletionRequest & { model: string }, key: 
       systemInstruction: req.systemInstructions,
       tools: (search ? [{ googleSearch: {} }] : undefined) as never,
     });
-  const generate = caller(req, requestBody(req));
+  const generate = caller(req, requestBody(req), free);
 
   // Google Search is a bonus, not a requirement: a key without search quota
   // (the free tier often has none) gets "429 quota exceeded" for searched
