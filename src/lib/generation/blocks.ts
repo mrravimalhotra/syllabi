@@ -5,8 +5,10 @@ export interface AnswerBlock {
   text: string;
 }
 
-// A bold line that begins a question: **Q1 (i). ...**, **Q3.2 ...**, **Warm-up Q1 ...**, **Source Analysis Q2**.
-const QUESTION_LINE = /^\*\*\s*((?:[A-Za-z0-9-]+\s+){0,4}?Q\.?\s*[0-9IVX]+[0-9a-zA-Z.()]*(?:\s*\([a-z0-9]+\))?)/;
+// A bold line that begins a question: **Q1 (i). ...**, **Q3.2 ...**, **Warm-up Q1 ...**, **Source Analysis Q2**, and
+// exercises lettered A, B, C (**Q A.1.**, **Q B.2 (a).**) or named with a dash (**CW–1B Q1 (a).**): 30 Dec, Report #17,
+// a literature Solve all whose lettered questions weren't scored one by one.
+const QUESTION_LINE = /^\*\*\s*((?:[A-Za-z0-9\u2010-\u2014-]+\s+){0,4}?Q\.?\s*(?:[0-9IVX]+|[A-H](?=[.\s(*]))[0-9a-zA-Z.()]*(?:\s*\([a-z0-9]+\))?)/;
 // What ends a question's block when no further question comes: a rule or a heading.
 const BREAK = /^(?:-{3,}|#{1,6}\s)/;
 

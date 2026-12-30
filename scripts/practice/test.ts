@@ -1292,6 +1292,12 @@ function q0(): Question {
   check(againOf(row({ task_type: "paper_check", request: kept })) === null && againOf(row({ task_type: "study_pack", request: kept })) === null, "Solve again: paper checks and study packs aren't offered");
 }
 
+// 30 Dec, Report #17: lettered exercises (Q A.1, Q B.2 (a), Q D.) and dashed worksheet names are scored question by question.
+{
+  const labels = splitAnswerBlocks(["**Q A.1. In what way?**", "**Ans:** x (p. 1)", "**Q B.1 (a). Who?**", "**Ans:** y", "**Q D. Keeping the poem in mind**", "**Ans:** z", "**CW–1B Q1 (a). Start Point**", "**Ans:** w", "**Quality matters**", "b"].join("\n")).map((b) => b.label);
+  check(labels.join("|") === "Q A.1.|Q B.1 (a)|Q D.|CW–1B Q1 (a)", "Review: lettered questions and dashed worksheet names are questions; a bold line starting Q-word is not");
+}
+
 // 30 Dec, Report #16: checks still running when the server's time is nearly up are dropped, so the answer is saved.
 {
   const slow = new Promise<string>((resolve) => setTimeout(() => resolve("late"), 200));
